@@ -27,6 +27,7 @@ export interface StoreSchema {
   onboardingCompleted: boolean
   readingPreferences: ReadingPreferences
   codeFontMigrationVersion?: number
+  uiFontMigrationVersion?: number
   providerModelOptions: Record<string, string[]>
   sessionPersistenceEnabled: boolean
   sessionRetentionDays: number
@@ -43,8 +44,8 @@ export const STORE_DEFAULTS: StoreSchema = {
   recentItems: [],
   onboardingCompleted: false,
   readingPreferences: {
-    uiFontFamily: 'Microsoft YaHei',
-    editorFontFamily: 'Microsoft YaHei',
+    uiFontFamily: 'MiSans',
+    editorFontFamily: 'MiSans',
     monoFontFamily: 'Cascadia Mono',
     bodyFontSize: 14,
     codeFontSize: 14,

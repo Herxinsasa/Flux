@@ -1,7 +1,7 @@
 appId: com.flux.text-editor
 productName: Flux
-# 打包图标（相对 buildResources）；electron-builder 由 PNG 生成各平台安装包图标
-icon: icon.png
+# 打包图标（相对 buildResources）；统一使用多尺寸 icon.ico，避免二次转码失真
+icon: icon.ico
 directories:
   buildResources: resources
   output: release
@@ -20,6 +20,8 @@ extraResources:
     to: icon.png
   - from: resources/icon-transparent.png
     to: icon-transparent.png
+  - from: src/renderer/src/assets/fonts/MiSans-Regular.otf
+    to: fonts/MiSans-Regular.otf
 
 asar: true
 asarUnpack:
@@ -27,6 +29,7 @@ asarUnpack:
   # 预留：Agent SDK 的 cli.js 如果打包后找不到，在这里解包
 
 win:
+  icon: icon.ico
   target:
     - target: nsis
       arch: [x64]
@@ -37,19 +40,19 @@ fileAssociations:
   - ext: md
     name: Flux Markdown Document
     description: Markdown document opened by Flux
-    icon: icon.png
+    icon: icon.ico
   - ext: markdown
     name: Flux Markdown Document
     description: Markdown document opened by Flux
-    icon: icon.png
+    icon: icon.ico
   - ext: txt
     name: Flux Text Document
     description: Text document opened by Flux
-    icon: icon.png
+    icon: icon.ico
   - ext: log
     name: Flux Log File
     description: Log file opened by Flux
-    icon: icon.png
+    icon: icon.ico
 
 nsis:
   oneClick: false

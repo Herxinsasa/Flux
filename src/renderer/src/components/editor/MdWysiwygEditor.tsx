@@ -73,6 +73,12 @@ import {
   wysiwygReviewDecorations,
   refreshWysiwygReviewDecorations,
 } from './wysiwygReviewDecorations'
+import {
+  wysiwygRevisionDecorations,
+  refreshWysiwygRevisionDecorations,
+} from './wysiwygRevisionDecorations'
+import { resolveEffectiveRevisionBaseline, useRevisionStore } from '../../stores/revisionStore'
+import { buildDiffHunks } from '../../../../shared/revision-diff'
 import { findTextRangeInProseMirror } from './wysiwygReviewPosition'
 import { plainHeadingText } from '../../utils/markdownHeadingIds'
 import { listenForMarkdownCommands } from './markdownCommandEvents'
@@ -557,6 +563,7 @@ function MdWysiwygEditorInner({
       .use(tocNodeView)
       .use(tocRefreshPlugin)
       .use(wysiwygReviewDecorations)
+      .use(wysiwygRevisionDecorations)
       .use(wysiwygSearchPlugin)
       .use(wysiwygMarkdownInputAssist)
 
@@ -826,6 +833,48 @@ function MdWysiwygEditorInner({
     if (!viewReady || !viewRef.current) return
     refreshWysiwygReviewDecorations(viewRef.current, reviewDocument?.sidecar.comments ?? [])
   }, [currentFile, reviewDocument?.sidecar.comments, viewReady])
+
+  const docRevisionKey = currentFile ? normalizeDocumentPath(currentFile) : '__untitled__'
+  const docRevision = useRevisionStore((s) => s.documents[docRevisionKey])
+  const contentForRevision = useEditorStore((s) => s.content)
+  const savedSnapshotForRevision = useEditorStore((s) => {
+    const key = s.activeDocumentPath
+    return key ? (s.documentSessions[key]?.snapshot?.content ?? null) : null
+  })
+
+  useEffect(() => {
+    if (!viewReady || !viewRef.current) return
+    if (!docRevision || !docRevision.tracking || docRevision.markupView === 'none') {
+      refreshWysiwygRevisionDecorations(viewRef.current, {
+        tracking: false,
+        markupView: 'none',
+        hunks: [],
+        activeHunkId: null,
+      })
+      return
+    }
+    const baseline = resolveEffectiveRevisionBaseline(docRevision, savedSnapshotForRevision)
+    const hunks = baseline !== null ? buildDiffHunks(baseline, contentForRevision) : []
+    refreshWysiwygRevisionDecorations(viewRef.current, {
+      tracking: docRevision.tracking,
+      markupView: docRevision.markupView,
+      hunks,
+      activeHunkId: docRevision.activeHunkId,
+    })
+  }, [contentForRevision, docRevision, savedSnapshotForRevision, viewReady])
+
+  useEffect(() => {
+    if (!viewReady || !viewRef.current) return
+    const dom = viewRef.current.dom
+    const onClick = (event: MouseEvent) => {
+      const target = (event.target as HTMLElement | null)?.closest?.('[data-revision-hunk-id]') as HTMLElement | null
+      const hunkId = target?.dataset.revisionHunkId
+      if (!hunkId) return
+      useRevisionStore.getState().setActiveHunkId(currentFile ?? '__untitled__', hunkId)
+    }
+    dom.addEventListener('click', onClick)
+    return () => dom.removeEventListener('click', onClick)
+  }, [currentFile, viewReady])
 
   // 双击跳转（locateTick 驱动）：单击选中（activeCommentId）只作用于面板高亮，不触发跳转。
   // 用 ref 记录已处理的 tick，避免 reviewDocument.comments 变化（编辑 reanchor）时 effect 重跑导致误跳。

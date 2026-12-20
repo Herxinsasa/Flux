@@ -8,6 +8,10 @@ interface AppearanceStore {
 
 const MIGRATION_KEY = 'codeFontMigrationVersion'
 const FONT_MIGRATION_VERSION = 1
+const UI_FONT_MIGRATION_KEY = 'uiFontMigrationVersion'
+const UI_FONT_MIGRATION_VERSION = 1
+const LEGACY_UI_FONT_FAMILY = 'Microsoft YaHei'
+const DEFAULT_UI_FONT_FAMILY = 'MiSans'
 
 export class AppearanceValidationError extends Error {}
 
@@ -70,14 +74,40 @@ export class AppearanceService {
   }
 
   private migrate(): void {
-    const version = this.store.get(MIGRATION_KEY)
-    if (typeof version === 'number' && version >= FONT_MIGRATION_VERSION) return
+    const codeVersion = this.store.get(MIGRATION_KEY)
+    const uiVersion = this.store.get(UI_FONT_MIGRATION_KEY)
+    const needsCodeMigration = typeof codeVersion !== 'number' || codeVersion < FONT_MIGRATION_VERSION
     const current = this.store.get('readingPreferences')
-    const preferences = current && typeof current === 'object' ? current : {}
-    this.store.set({
-      readingPreferences: { ...preferences, monoFontFamily: 'Cascadia Mono' },
-      [MIGRATION_KEY]: FONT_MIGRATION_VERSION,
-    })
+    const preferences = (current && typeof current === 'object' ? current : {}) as Record<string, unknown>
+
+    const nextPrefs: Record<string, unknown> = { ...preferences }
+    const changes: Record<string, unknown> = {}
+    let prefsChanged = false
+
+    if (needsCodeMigration) {
+      nextPrefs.monoFontFamily = 'Cascadia Mono'
+      changes[MIGRATION_KEY] = FONT_MIGRATION_VERSION
+      prefsChanged = true
+    }
+
+    const needsUiMigration = typeof uiVersion !== 'number' || uiVersion < UI_FONT_MIGRATION_VERSION
+    if (needsUiMigration) {
+      let migratedUi = false
+      if (preferences.uiFontFamily === LEGACY_UI_FONT_FAMILY) {
+        nextPrefs.uiFontFamily = DEFAULT_UI_FONT_FAMILY
+        migratedUi = true
+      }
+      if (preferences.editorFontFamily === LEGACY_UI_FONT_FAMILY) {
+        nextPrefs.editorFontFamily = DEFAULT_UI_FONT_FAMILY
+        migratedUi = true
+      }
+      if (migratedUi) prefsChanged = true
+      changes[UI_FONT_MIGRATION_KEY] = UI_FONT_MIGRATION_VERSION
+    }
+
+    if (Object.keys(changes).length === 0) return
+    if (prefsChanged) changes.readingPreferences = nextPrefs
+    this.store.set(changes)
   }
 
   private validate(update: AppearanceUpdate): void {

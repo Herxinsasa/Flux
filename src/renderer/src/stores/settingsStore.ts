@@ -31,8 +31,8 @@ export interface Provider {
 }
 
 export const DEFAULT_READING_PREFERENCES: ReadingPreferences = {
-  uiFontFamily: 'Microsoft YaHei',
-  editorFontFamily: 'Microsoft YaHei',
+  uiFontFamily: 'MiSans',
+  editorFontFamily: 'MiSans',
   monoFontFamily: 'Cascadia Mono',
   bodyFontSize: 16,
   codeFontSize: 14,
@@ -44,9 +44,9 @@ export const READING_CODE_FONT_SIZE_MIN = 6
 export const READING_CODE_FONT_SIZE_MAX = 36
 
 const FONT_FALLBACKS = {
-  ui: "'Segoe UI', sans-serif",
-  editor: "'Segoe UI', sans-serif",
-  mono: "Consolas, monospace",
+  ui: "'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Inter', 'Segoe UI', system-ui, sans-serif",
+  editor: "'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Inter', 'Segoe UI', system-ui, sans-serif",
+  mono: "'Maple Mono', 'JetBrains Mono', 'SF Mono', 'Cascadia Code', 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Microsoft YaHei UI', Consolas, monospace",
 }
 
 function safeFontFamily(value: unknown, fallback: string): string {

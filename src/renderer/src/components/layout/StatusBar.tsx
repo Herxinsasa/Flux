@@ -1,6 +1,9 @@
+import { useMemo } from 'react'
 import { useChatStore } from '../../stores/chatStore'
 import { useFileStore } from '../../stores/fileStore'
-import { useEditorStore, EDITOR_MODE_LABEL } from '../../stores/editorStore'
+import { useEditorStore, EDITOR_MODE_LABEL, normalizeDocumentPath } from '../../stores/editorStore'
+import { resolveEffectiveRevisionBaseline, useRevisionStore } from '../../stores/revisionStore'
+import { buildDiffHunks } from '../../../../shared/revision-diff'
 
 function formatSize(bytes: number): string {
   if (bytes === 0) return ''
@@ -19,8 +22,30 @@ export function StatusBar() {
   const files = useFileStore((s) => s.files)
   const currentFile = useFileStore((s) => s.currentFile)
   const mode = useEditorStore((s) => s.mode)
+  const content = useEditorStore((s) => s.content)
+  const savedSnapshotContent = useEditorStore((s) => {
+    const key = s.activeDocumentPath
+    return key ? (s.documentSessions[key]?.snapshot?.content ?? null) : null
+  })
+  const activeDocKey = currentFile ? normalizeDocumentPath(currentFile) : '__untitled__'
+  const docRevision = useRevisionStore((s) => s.documents[activeDocKey])
 
   const activeFile = files.find((f) => f.path === currentFile)
+
+  const rightLabel = useMemo(() => {
+    if (mode !== 'markdown') return EDITOR_MODE_LABEL[mode]
+    if (docRevision?.compareMode) {
+      return `对比 · ${docRevision.compareBaseline.label}`
+    }
+    if (docRevision) {
+      const baseline = resolveEffectiveRevisionBaseline(docRevision, savedSnapshotContent)
+      if (baseline !== null) {
+        const count = buildDiffHunks(baseline, content).length
+        if (count > 0) return `${count} 处修订 · Markdown`
+      }
+    }
+    return EDITOR_MODE_LABEL[mode]
+  }, [content, docRevision, mode, savedSnapshotContent])
 
   return (
     <div className="h-8 bg-[var(--bg-panel)] border-t border-[var(--border-subtle)] flex items-center justify-between px-3 text-app-sm shrink-0 select-none">
@@ -39,9 +64,9 @@ export function StatusBar() {
         )}
       </div>
 
-      {/* Right: Editor info */}
-      <div className="flex items-center gap-2 text-[var(--text-hint)] flex-shrink-0">
-        <span>{EDITOR_MODE_LABEL[mode]}</span>
+      {/* Right: Editor / Revision / Compare info */}
+      <div className="flex items-center gap-2 text-[var(--text-hint)] flex-shrink-0 tabular-nums">
+        <span>{rightLabel}</span>
       </div>
     </div>
   )

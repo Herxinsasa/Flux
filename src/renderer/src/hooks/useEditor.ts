@@ -22,11 +22,34 @@ const hiddenSearchPanel = search({
   },
 })
 
+/** Create a crisp SVG chevron fold marker instead of raw Unicode ⌄ / › characters. */
+export function createFoldMarkerElement(open: boolean): HTMLElement {
+  const span = document.createElement('span')
+  span.className = `flux-cm-fold-marker ${open ? 'is-open' : 'is-closed'}`
+  span.setAttribute('aria-label', open ? '折叠' : '展开')
+  span.setAttribute('title', open ? '折叠' : '展开')
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('width', '12')
+  svg.setAttribute('height', '12')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('fill', 'none')
+  svg.setAttribute('stroke', 'currentColor')
+  svg.setAttribute('stroke-width', '2')
+  svg.setAttribute('stroke-linecap', 'round')
+  svg.setAttribute('stroke-linejoin', 'round')
+  svg.setAttribute('aria-hidden', 'true')
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  path.setAttribute('d', open ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6')
+  svg.appendChild(path)
+  span.appendChild(svg)
+  return span
+}
+
 const baseExtensions: Extension[] = [
   EditorView.lineWrapping,
   lineNumbers(),
-  foldGutter(),
-  codeFolding(),
+  foldGutter({ markerDOM: createFoldMarkerElement }),
+  codeFolding({ placeholderText: '···' }),
   highlightActiveLine(),
   highlightSelectionMatches(),
   hiddenSearchPanel,

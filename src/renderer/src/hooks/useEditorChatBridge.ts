@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { useEditorStore } from '../stores/editorStore'
+import { useEditorStore, normalizeDocumentPath } from '../stores/editorStore'
 import { useChatStore } from '../stores/chatStore'
 import { useFileStore } from '../stores/fileStore'
+import { useRevisionStore } from '../stores/revisionStore'
 import { confirmUnsavedDocument } from '../utils/unsavedChangesGuard'
 
 export interface LineEdit {
@@ -174,8 +175,16 @@ export function useEditorChatBridge() {
   useEffect(() => {
     const unsub = window.electronAPI.editor.onChangeApplied((payload) => {
       void (async () => {
+        const targetKey = normalizeDocumentPath(payload.filePath)
+        const initialEditorState = useEditorStore.getState()
+        const initialSession = initialEditorState.documentSessions[targetKey]
         const currentFile = useFileStore.getState().currentFile
-        if (currentFile !== payload.filePath) {
+        const wasCurrentFile = currentFile === payload.filePath
+        const preAiContent = wasCurrentFile
+          ? (initialSession?.snapshot?.content ?? initialEditorState.content)
+          : (initialSession?.snapshot?.content ?? null)
+
+        if (!wasCurrentFile) {
           if (!(await confirmUnsavedDocument(payload.filePath))) return
           const switched = await useFileStore.getState().setCurrentFile(payload.filePath)
           if (!switched) return
@@ -183,6 +192,18 @@ export function useEditorChatBridge() {
           const state = useEditorStore.getState()
           const session = state.activeDocumentPath ? state.documentSessions[state.activeDocumentPath] : undefined
           if (session?.dirty && state.content !== payload.content) return
+        }
+
+        // If Track Changes is ON with `saved` baseline, freeze the pre-AI content into
+        // baselineOverrides.saved before loadFileContent refreshes session.snapshot.
+        const revDoc = useRevisionStore.getState().getDocument(payload.filePath)
+        if (
+          payload.changed
+          && revDoc.tracking
+          && revDoc.baselineSource === 'saved'
+          && preAiContent !== null
+        ) {
+          useRevisionStore.getState().freezeSavedBaseline(payload.filePath, preAiContent)
         }
 
         await useFileStore.getState().loadFileContent(payload.filePath, true)

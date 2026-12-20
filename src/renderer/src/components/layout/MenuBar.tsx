@@ -3,6 +3,8 @@ import { useFileStore } from '../../stores/fileStore'
 import { useEditorStore } from '../../stores/editorStore'
 import { MARKDOWN_COMMAND_GROUPS } from '../editor/markdownCommandModel'
 import { openNewWindow } from '../../utils/windowActions'
+import { defaultPdfFilename, documentTitleFromPath, preparePdfHtml } from '../../utils/pdfExport'
+import { FluxToast, type FluxToastState } from '../common/FluxToast'
 
 type TopMenu = 'file' | 'edit' | 'paragraph' | 'view' | 'help' | null
 
@@ -15,6 +17,7 @@ interface MenuBarProps {
 
 export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout }: MenuBarProps) {
   const [open, setOpen] = useState<TopMenu>(null)
+  const [toast, setToast] = useState<FluxToastState | null>(null)
   const markdownMode = useEditorStore((state) => state.mode === 'markdown')
   const rootRef = useRef<HTMLDivElement>(null)
   const lastEditableRef = useRef<HTMLElement | null>(null)
@@ -68,6 +71,36 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
   }, [restoreEditableFocus])
 
   const close = useCallback(() => setOpen(null), [])
+
+  const handleExportPdf = useCallback(async () => {
+    close()
+    const editorState = useEditorStore.getState()
+    if (editorState.mode !== 'markdown') return
+    const currentFile = useFileStore.getState().currentFile
+    try {
+      const prepared = await preparePdfHtml(editorState.content, currentFile)
+      const response = await window.electronAPI.export.pdf({
+        html: prepared.html,
+        title: documentTitleFromPath(currentFile),
+        defaultFilename: defaultPdfFilename(currentFile),
+        baseFilePath: currentFile,
+        warnings: prepared.warnings,
+      })
+      if (!response.success) {
+        setToast({ message: response.error ?? 'PDF 导出失败', variant: 'error' })
+        return
+      }
+      if (response.data?.cancelled || !response.data?.filePath) return
+      const warnings = response.data.warnings ?? prepared.warnings
+      if (warnings.length > 0) {
+        setToast({ message: `已导出 PDF（含 ${warnings.length} 条提示）`, variant: 'warn' })
+      } else {
+        setToast({ message: 'PDF 已导出', variant: 'success' })
+      }
+    } catch (err) {
+      setToast({ message: err instanceof Error ? err.message : 'PDF 导出失败', variant: 'error' })
+    }
+  }, [close])
 
   useEffect(() => {
     if (!open) return
@@ -132,6 +165,17 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
               }}
             >
               新建文件
+            </button>
+            <div className="my-1 border-t border-[var(--border-subtle)]" role="separator" />
+            <button
+              type="button"
+              className={itemClass}
+              disabled={!markdownMode}
+              onClick={() => {
+                void handleExportPdf()
+              }}
+            >
+              导出为 PDF…
             </button>
           </div>
         )}
@@ -296,6 +340,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
           </div>
         )}
       </div>
+      <FluxToast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   )
 }

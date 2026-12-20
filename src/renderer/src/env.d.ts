@@ -142,6 +142,10 @@ declare global {
       }
       export: {
         report: (content: string, defaultName: string) => Promise<{ success: boolean; data?: string | null; error?: string }>
+        pdf: (request: import('../../../shared/revision-pdf').PdfExportRequest) => Promise<import('../../../shared/types').IpcResponse<import('../../../shared/revision-pdf').PdfExportResult>>
+      }
+      git: {
+        readHeadFile: (filePath: string) => Promise<import('../../../shared/types').IpcResponse<import('../../../shared/revision-pdf').GitHeadFileResult>>
       }
       log: {
         getIndex: (filePath: string) => Promise<{ success: boolean; data?: import('../../../shared/types').LogIndexPayload; error?: string }>

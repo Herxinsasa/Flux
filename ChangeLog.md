@@ -19,6 +19,7 @@
 | AI 回复展示 | Markdown 应用预览而非源码 | AI 侧使用 **`MdPreview`**；**`hideEmptyPlaceholder`** 避免空气泡出现编辑器占位文案 |
 | 对话跟帖 | 回复后可见最新内容 | **`Virtuoso`**：`followOutput`、`alignToBottom`、`increaseViewportBy`；**`useEffect`** 在消息变化时 **`scrollToIndex` 至末尾** |
 | 工作区文件树 | 打开文件夹后目录全展开，信息过载 | **`WorkspaceTreePanel`**：去掉「挂载时收集全部目录 key 并展开」的逻辑；**默认全部折叠**，仅切换/清空工作区时重置展开状态 |
+| 2.0.3 修订/对比/PDF/字体/图标 | 需要 Word 式修订标记、独立 Diff、MD 导出 PDF、全应用圆润字体、更清晰的任务栏与安装包图标及 SVG 折叠箭头 | 新增 `revision-diff.ts`、`revisionStore.ts`、`RevisionSubBar`、`CompareView`、`RoundedDropdown`、`git-service.ts`、`pdf-export-service.ts`；内置 `MiSans-Regular.otf`（`.txt`/UI 走 `MiSans`，代码/`.json`/`.log` 走 `Cascadia Mono + MiSans`）；去重 `foldGutter` 并换 SVG chevron + 圆角胶囊占位；图标脚本 `trim()` + 逐尺寸生成 8 帧 `icon.ico` 并统一 `electron-builder.yml` |
 
 ---
 

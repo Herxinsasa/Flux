@@ -118,4 +118,50 @@ describe('appearance service', () => {
     )
     expect(store.set).not.toHaveBeenCalled()
   })
+
+  it('migrates legacy Microsoft YaHei defaults to bundled MiSans once without overriding custom sizes', () => {
+    let data: Record<string, any> = {
+      theme: 'light',
+      codeFontMigrationVersion: 1,
+      readingPreferences: {
+        uiFontFamily: 'Microsoft YaHei',
+        editorFontFamily: 'Microsoft YaHei',
+        monoFontFamily: 'Cascadia Mono',
+        bodyFontSize: 18,
+        codeFontSize: 13,
+      },
+    }
+    const store = {
+      get: (key: string) => data[key],
+      set: vi.fn((values: Record<string, unknown>) => {
+        data = { ...data, ...values }
+      }),
+    }
+    const service = new AppearanceService(store)
+    const snap = service.snapshot()
+    expect(snap.readingPreferences).toMatchObject({
+      uiFontFamily: 'MiSans',
+      editorFontFamily: 'MiSans',
+      monoFontFamily: 'Cascadia Mono',
+      bodyFontSize: 18,
+      codeFontSize: 13,
+    })
+    expect(data.uiFontMigrationVersion).toBe(1)
+    expect(store.set).toHaveBeenCalledOnce()
+
+    // Calling snapshot again does not re-write
+    service.snapshot()
+    expect(store.set).toHaveBeenCalledOnce()
+  })
+
+  it('writes uiFontMigrationVersion even when user had custom fonts so later Microsoft YaHei choice sticks', () => {
+    const { store, current } = createStore()
+    const service = new AppearanceService(store)
+    service.snapshot()
+    expect(current().uiFontMigrationVersion).toBe(1)
+    service.update({ readingPreferences: { uiFontFamily: 'Microsoft YaHei' } })
+    expect(new AppearanceService(store).snapshot().readingPreferences.uiFontFamily).toBe(
+      'Microsoft YaHei',
+    )
+  })
 })

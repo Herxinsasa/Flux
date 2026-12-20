@@ -26,6 +26,12 @@ import {
   reviewDecorationField,
   setReviewDecorations,
 } from '../../editor/codemirror/reviewDecorations'
+import {
+  revisionDecorationField,
+  setRevisionDecorations,
+} from '../../editor/codemirror/revisionDecorations'
+import { resolveEffectiveRevisionBaseline, useRevisionStore } from '../../stores/revisionStore'
+import { buildDiffHunks } from '../../../../shared/revision-diff'
 import { MarkdownContextMenu } from './MarkdownContextMenu'
 import { LinkDialog } from './LinkDialog'
 import { findMarkdownImageAt, findMarkdownLinkAt, formatMarkdownLink } from './markdownLink'
@@ -52,7 +58,7 @@ export interface EditorPaneProps {
 
 export function EditorPane({ hideFileBar = false, onEditorViewChange }: EditorPaneProps) {
   const { extensions, handleChange: commitContent } = useEditor()
-  const editorExtensions = useMemo(() => [...extensions, reviewDecorationField], [extensions])
+  const editorExtensions = useMemo(() => [...extensions, reviewDecorationField, revisionDecorationField], [extensions])
   const controlledContent = useEditorStore((s) => (s.mode === 'markdown' ? null : s.content))
   const isDirty = useEditorStore((s) => s.isDirty)
   const mode = useEditorStore((s) => s.mode)
@@ -76,6 +82,13 @@ export function EditorPane({ hideFileBar = false, onEditorViewChange }: EditorPa
   const reviewDocument = useReviewStore((s) =>
     currentFile ? s.documents[normalizeDocumentPath(currentFile)] : undefined,
   )
+  const docRevisionKey = currentFile ? normalizeDocumentPath(currentFile) : '__untitled__'
+  const docRevision = useRevisionStore((s) => s.documents[docRevisionKey])
+  const contentForRevision = useEditorStore((s) => s.content)
+  const savedSnapshotForRevision = useEditorStore((s) => {
+    const key = s.activeDocumentPath
+    return key ? (s.documentSessions[key]?.snapshot?.content ?? null) : null
+  })
   const locateTick = useReviewStore((s) => s.locateTick)
   const menuUiTick = useEditorStore((s) => s.menuUiTick)
   const markdownCommandTick = useEditorStore((s) => s.markdownCommandTick)
@@ -577,6 +590,39 @@ export function EditorPane({ hideFileBar = false, onEditorViewChange }: EditorPa
     })
   }, [editorView, reviewDocument?.sidecar.comments, reviewPanelOpen])
 
+  useEffect(() => {
+    if (!editorView || mode !== 'markdown') return
+    if (!docRevision || !docRevision.tracking || docRevision.markupView === 'none') {
+      setRevisionDecorations(editorView, {
+        tracking: false,
+        markupView: 'none',
+        hunks: [],
+        activeHunkId: null,
+      })
+      return
+    }
+    const baseline = resolveEffectiveRevisionBaseline(docRevision, savedSnapshotForRevision)
+    const hunks = baseline !== null ? buildDiffHunks(baseline, contentForRevision) : []
+    setRevisionDecorations(editorView, {
+      tracking: docRevision.tracking,
+      markupView: docRevision.markupView,
+      hunks,
+      activeHunkId: docRevision.activeHunkId,
+    })
+  }, [contentForRevision, docRevision, editorView, mode, savedSnapshotForRevision])
+
+  useEffect(() => {
+    if (!editorView || mode !== 'markdown') return
+    const onClick = (event: MouseEvent) => {
+      const target = (event.target as HTMLElement | null)?.closest?.('[data-revision-hunk-id]') as HTMLElement | null
+      const hunkId = target?.dataset.revisionHunkId
+      if (!hunkId) return
+      useRevisionStore.getState().setActiveHunkId(currentFile ?? '__untitled__', hunkId)
+    }
+    editorView.dom.addEventListener('click', onClick)
+    return () => editorView.dom.removeEventListener('click', onClick)
+  }, [currentFile, editorView, mode])
+
   // 双击跳转（locateTick 驱动）：单击选中（activeCommentId）只作用于面板高亮，不触发跳转。
   // 用 ref 记录已处理的 tick，避免 reviewDocument.comments 变化（编辑 reanchor）时 effect 重跑导致误跳。
   const lastLocateTickRef = useRef(0)
@@ -682,11 +728,19 @@ export function EditorPane({ hideFileBar = false, onEditorViewChange }: EditorPa
     }
   }, [editorView, editorHydrationEpoch, mode])
 
+  const currentFileExt = useMemo(() => {
+    if (!currentFile) return ''
+    const base = currentFile.split(/[/\\]/).pop() ?? ''
+    const dot = base.lastIndexOf('.')
+    return dot >= 0 ? base.slice(dot + 1).toLowerCase() : ''
+  }, [currentFile])
+
   return (
     <div
       ref={containerRef}
       className="editor-pane-container"
       data-editor-mode={mode}
+      data-file-ext={currentFileExt}
       style={{
         height: '100%',
         display: 'flex',
@@ -782,7 +836,7 @@ export function EditorPane({ hideFileBar = false, onEditorViewChange }: EditorPa
             indentWithTab={true}
             basicSetup={{
               lineNumbers: false,
-              foldGutter: true,
+              foldGutter: false,
               bracketMatching: true,
               closeBrackets: true,
               autocompletion: false,

@@ -1,0 +1,342 @@
+import { BrowserWindow, dialog } from 'electron'
+import crypto from 'crypto'
+import fs from 'fs/promises'
+import { existsSync } from 'fs'
+import os from 'os'
+import path from 'path'
+import { pathToFileURL } from 'url'
+import log from '../logger'
+import type { PdfExportRequest, PdfExportResult } from '../../shared/revision-pdf'
+
+const PDF_RENDER_TIMEOUT_MS = 20_000
+
+/** Resolve bundled MiSans font file URL for consistent PDF output on any machine. */
+export function resolveBundledPdfFontUrl(): string | null {
+  const candidates = [
+    path.join(process.resourcesPath ?? '', 'fonts', 'MiSans-Regular.otf'),
+    path.join(__dirname, '../../src/renderer/src/assets/fonts/MiSans-Regular.otf'),
+    path.join(process.cwd(), 'src/renderer/src/assets/fonts/MiSans-Regular.otf'),
+  ]
+  for (const candidate of candidates) {
+    if (candidate && existsSync(candidate)) {
+      return pathToFileURL(candidate).href
+    }
+  }
+  return null
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+/**
+ * Build a clean light-theme print document for PDF generation.
+ * Uses rounded sans/mono stacks and print break guards to avoid clipped code/tables/diagrams.
+ */
+export function buildPdfPrintDocument(
+  html: string,
+  title: string,
+  bundledFontUrl: string | null = resolveBundledPdfFontUrl(),
+): string {
+  const safeTitle = escapeHtml(title || 'Flux Document')
+  const fontFaceCss = bundledFontUrl
+    ? `@font-face {
+      font-family: 'MiSans';
+      src: url('${escapeHtml(bundledFontUrl)}') format('opentype');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }`
+    : ''
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>${safeTitle}</title>
+  <style>
+    ${fontFaceCss}
+    @page {
+      size: A4;
+      margin: 16mm 14mm;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+      color: #1f2329;
+      font-family: 'MiSans', 'PingFang SC', 'HarmonyOS Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Inter', system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      line-height: 1.75;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      color: #111827;
+      font-weight: 600;
+      line-height: 1.35;
+      margin: 1.35em 0 0.55em;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    h1 { font-size: 24px; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; }
+    h2 { font-size: 20px; border-bottom: 1px solid #f0f2f5; padding-bottom: 4px; }
+    h3 { font-size: 17px; }
+    p, ul, ol, blockquote, table, pre {
+      margin: 0 0 0.9em;
+    }
+    ul, ol { padding-left: 1.5em; }
+    blockquote {
+      padding: 6px 14px;
+      border-left: 3px solid #d0d7de;
+      color: #525965;
+      background: #f7f8fa;
+      border-radius: 0 6px 6px 0;
+    }
+    code {
+      font-family: 'Maple Mono', 'JetBrains Mono', 'SF Mono', 'Cascadia Code', 'PingFang SC', 'Microsoft YaHei UI', monospace;
+      font-size: 0.9em;
+      background: #f3f4f6;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    pre {
+      background: #f4f5f7;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 12px 14px;
+      overflow: hidden;
+      white-space: pre-wrap;
+      word-break: break-word;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    pre code {
+      background: transparent;
+      padding: 0;
+      font-size: 12.5px;
+      line-height: 1.6;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      break-inside: auto;
+    }
+    thead { display: table-header-group; }
+    tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    th, td {
+      border: 1px solid #d0d7de;
+      padding: 7px 10px;
+      text-align: left;
+      font-size: 13px;
+    }
+    th {
+      background: #f3f4f6;
+      font-weight: 600;
+    }
+    img {
+      max-width: 100%;
+      height: auto;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .mermaid-block {
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 12px;
+      text-align: center;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .mermaid-block svg {
+      max-width: 100%;
+      height: auto;
+    }
+    .markdown-frontmatter-meta-block {
+      font-size: 12px;
+      color: #6b7280;
+      background: #f9fafb;
+    }
+    .markdown-align-left { text-align: left; }
+    .markdown-align-center { text-align: center; }
+    .markdown-align-right { text-align: right; }
+    a { color: #0969da; text-decoration: none; }
+    hr {
+      border: 0;
+      border-top: 1px solid #e5e7eb;
+      margin: 1.4em 0;
+    }
+  </style>
+</head>
+<body>
+${html}
+</body>
+</html>`
+}
+
+export interface PdfExportDeps {
+  showSaveDialog?: (win: BrowserWindow, options: Electron.SaveDialogOptions) => Promise<Electron.SaveDialogReturnValue>
+  renderPdfBuffer?: (printDocHtml: string, timeoutMs: number) => Promise<Buffer>
+  writeAtomic?: (targetPath: string, data: Buffer) => Promise<void>
+  checkLocalFileExists?: (absPath: string) => Promise<boolean>
+}
+
+async function defaultFileExists(absPath: string): Promise<boolean> {
+  try {
+    await fs.access(absPath)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Inspect `<img src="...">` entries for local `file://` and `flux-local://` URLs
+ * and return non-fatal warnings for any missing/unreadable files.
+ */
+export async function collectMissingLocalImageWarnings(
+  html: string,
+  checkExists: (absPath: string) => Promise<boolean> = defaultFileExists,
+): Promise<string[]> {
+  const warnings: string[] = []
+  const imgSrcRegex = /<img\b[^>]*\bsrc=["']([^"']+)["']/gi
+  let match: RegExpExecArray | null
+  while ((match = imgSrcRegex.exec(html)) !== null) {
+    const rawSrc = match[1].trim()
+    let localPath: string | null = null
+    if (/^flux-local:\/\//i.test(rawSrc)) {
+      try {
+        const parsed = new URL(rawSrc)
+        const decoded = parsed.searchParams.get('path') ?? ''
+        if (decoded) localPath = decoded
+      } catch {
+        warnings.push(`图片地址无效，已保留占位：${rawSrc}`)
+        continue
+      }
+    } else if (/^file:\/\//i.test(rawSrc)) {
+      try {
+        const parsed = new URL(rawSrc)
+        let pathname = decodeURIComponent(parsed.pathname)
+        if (/^\/[A-Za-z]:/.test(pathname)) pathname = pathname.slice(1)
+        localPath = pathname
+      } catch {
+        warnings.push(`图片地址无效，已保留占位：${rawSrc}`)
+        continue
+      }
+    }
+    if (localPath && !(await checkExists(localPath))) {
+      warnings.push(`本地图片未找到，已保留占位：${path.basename(localPath)}`)
+    }
+  }
+  return warnings
+}
+
+export async function writeBufferAtomically(targetPath: string, data: Buffer): Promise<void> {
+  const dir = path.dirname(targetPath)
+  const tempPath = path.join(dir, `.flux-pdf-${crypto.randomUUID()}.tmp`)
+  try {
+    await fs.writeFile(tempPath, data)
+    await fs.rename(tempPath, targetPath)
+  } catch (err) {
+    await fs.unlink(tempPath).catch(() => undefined)
+    throw err
+  }
+}
+
+async function defaultRenderPdfBuffer(printDocHtml: string, timeoutMs: number): Promise<Buffer> {
+  const tempHtmlPath = path.join(os.tmpdir(), `flux-pdf-render-${crypto.randomUUID()}.html`)
+  await fs.writeFile(tempHtmlPath, printDocHtml, 'utf-8')
+
+  const printWindow = new BrowserWindow({
+    show: false,
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      javascript: false,
+    },
+  })
+
+  let timer: NodeJS.Timeout | undefined
+  try {
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error('PDF 渲染超时，请检查文档中的图片或图表后重试'))
+      }, timeoutMs)
+    })
+
+    const renderPromise = (async () => {
+      await printWindow.loadFile(tempHtmlPath)
+      return printWindow.webContents.printToPDF({
+        printBackground: true,
+        preferCSSPageSize: true,
+        pageSize: 'A4',
+      })
+    })()
+    // Prevent unhandled rejection if the window is destroyed after timeout fires.
+    renderPromise.catch(() => undefined)
+
+    return await Promise.race([renderPromise, timeoutPromise])
+  } finally {
+    if (timer) clearTimeout(timer)
+    if (!printWindow.isDestroyed()) {
+      printWindow.destroy()
+    }
+    await fs.unlink(tempHtmlPath).catch(() => undefined)
+  }
+}
+
+export async function exportMarkdownToPdf(
+  parentWindow: BrowserWindow | null,
+  request: PdfExportRequest,
+  deps: PdfExportDeps = {},
+): Promise<PdfExportResult> {
+  if (!request || typeof request.html !== 'string' || typeof request.defaultFilename !== 'string') {
+    throw new Error('无效的 PDF 导出参数')
+  }
+  const win = parentWindow ?? BrowserWindow.getFocusedWindow()
+  if (!win) {
+    throw new Error('没有可用窗口')
+  }
+
+  const showSaveDialog = deps.showSaveDialog ?? ((w, opts) => dialog.showSaveDialog(w, opts))
+  const saveResult = await showSaveDialog(win, {
+    title: '导出为 PDF',
+    defaultPath: /\.pdf$/i.test(request.defaultFilename)
+      ? request.defaultFilename
+      : `${request.defaultFilename}.pdf`,
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  })
+
+  if (saveResult.canceled || !saveResult.filePath) {
+    return { filePath: null, cancelled: true, warnings: request.warnings }
+  }
+
+  const imageWarnings = await collectMissingLocalImageWarnings(
+    request.html,
+    deps.checkLocalFileExists,
+  )
+  const mergedWarnings = [...(request.warnings ?? []), ...imageWarnings]
+
+  const printDocHtml = buildPdfPrintDocument(request.html, request.title)
+  const renderPdfBuffer = deps.renderPdfBuffer ?? defaultRenderPdfBuffer
+  const writeAtomic = deps.writeAtomic ?? writeBufferAtomically
+
+  const pdfBuffer = await renderPdfBuffer(printDocHtml, PDF_RENDER_TIMEOUT_MS)
+  await writeAtomic(saveResult.filePath, pdfBuffer)
+  log.info('PDF exported to:', saveResult.filePath)
+  return {
+    filePath: saveResult.filePath,
+    warnings: mergedWarnings.length > 0 ? mergedWarnings : undefined,
+  }
+}

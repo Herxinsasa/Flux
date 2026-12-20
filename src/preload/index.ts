@@ -196,6 +196,12 @@ const electronAPI = {
   export: {
     report: (content: string, defaultName: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.EXPORT_REPORT, content, defaultName),
+    pdf: (request: import('../shared/revision-pdf').PdfExportRequest) =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPORT_PDF, request),
+  },
+  git: {
+    readHeadFile: (filePath: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.GIT_READ_HEAD_FILE, filePath),
   },
   log: {
     getIndex: (filePath: string) => ipcRenderer.invoke(IPC_CHANNELS.LOG_GET_INDEX, filePath),

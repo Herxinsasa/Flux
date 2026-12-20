@@ -3,6 +3,16 @@ import { ChevronRight } from 'lucide-react'
 import type { WorkspaceFileEntry } from '../../../../shared/types'
 import { buildWorkspaceTree, mergeWorkspaceTree, type WorkspaceFsNode } from '../../utils/workspaceTree'
 import { openNewWindow } from '../../utils/windowActions'
+import { useRevisionStore } from '../../stores/revisionStore'
+import { useEditorStore } from '../../stores/editorStore'
+
+function isMarkdownExt(extOrPath: string): boolean {
+  return /\.(md|markdown|mdown|mkd)$/i.test(extOrPath)
+}
+
+function fileBasename(filePath: string): string {
+  return filePath.split(/[/\\]/).pop() ?? filePath
+}
 
 const EMOJI_MAP: Record<string, string> = {
   '.json': '📋',
@@ -39,6 +49,7 @@ function WorkspaceNodes({
   currentFile,
   onOpenFile,
   onContextFile,
+  onCompareFile,
 }: {
   nodes: WorkspaceFsNode[]
   depth: number
@@ -47,6 +58,7 @@ function WorkspaceNodes({
   currentFile: string | null
   onOpenFile: (path: string) => void
   onContextFile: (path: string, x: number, y: number) => void
+  onCompareFile?: (path: string) => void
 }) {
   return (
     <div className="flex flex-col gap-[2px]">
@@ -54,25 +66,45 @@ function WorkspaceNodes({
         if (node.kind === 'file') {
           const isActive = node.path === currentFile
           const emoji = fileEmoji(node.extension)
+          const canCompare = Boolean(onCompareFile && !isActive && isMarkdownExt(node.extension))
           return (
-            <button
+            <div
               key={node.path}
-              type="button"
-              onClick={() => void onOpenFile(node.path)}
-              onContextMenu={(event) => { event.preventDefault(); onContextFile(node.path, event.clientX, event.clientY) }}
-              className={`w-full text-left rounded-[var(--radius-sm)] text-app-sm cursor-pointer transition-colors duration-[var(--transition-fast)] flex items-center gap-2 font-[var(--font-ui)] ${
+              className={`group w-full rounded-[var(--radius-sm)] text-app-sm transition-colors duration-[var(--transition-fast)] flex items-center gap-1 ${
                 isActive
                   ? 'bg-[var(--selection)] text-[var(--text-primary)]'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--hover)]'
               }`}
-              style={{ padding: '8px 6px', paddingLeft: 6 + depth * 12 }}
-              title={node.path}
+              style={{ paddingRight: 6 }}
             >
-              <span className="shrink-0 text-app-sm leading-none" aria-hidden>
-                {emoji}
-              </span>
-              <span className="truncate flex-1 min-w-0">{node.name}</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => void onOpenFile(node.path)}
+                onContextMenu={(event) => { event.preventDefault(); onContextFile(node.path, event.clientX, event.clientY) }}
+                className="flex-1 min-w-0 text-left cursor-pointer flex items-center gap-2 font-[var(--font-ui)] border-0 bg-transparent text-inherit"
+                style={{ padding: '8px 6px', paddingLeft: 6 + depth * 12 }}
+                title={node.path}
+              >
+                <span className="shrink-0 text-app-sm leading-none" aria-hidden>
+                  {emoji}
+                </span>
+                <span className="truncate flex-1 min-w-0">{node.name}</span>
+              </button>
+              {canCompare && (
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onCompareFile?.(node.path)
+                  }}
+                  className="opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity shrink-0 px-1.5 py-0.5 rounded text-xs cursor-pointer border-0 bg-transparent"
+                  style={{ color: 'var(--accent)' }}
+                  title={`将 ${node.name} 设为对比基准`}
+                >
+                  对比
+                </button>
+              )}
+            </div>
           )
         }
 
@@ -106,6 +138,7 @@ function WorkspaceNodes({
                 currentFile={currentFile}
                 onOpenFile={onOpenFile}
                 onContextFile={onContextFile}
+                onCompareFile={onCompareFile}
               />
             )}
           </div>
@@ -128,6 +161,7 @@ export function WorkspaceTreePanel({
   const seenPaths = useRef(new Set<string>())
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [contextFile, setContextFile] = useState<{ path: string; x: number; y: number } | null>(null)
+  const isCurrentMarkdown = useEditorStore((s) => s.mode === 'markdown')
 
   useEffect(() => {
     if (!contextFile) return
@@ -161,6 +195,53 @@ export function WorkspaceTreePanel({
     })
   }, [])
 
+  const handleCompareFile = useCallback(async (targetPath: string) => {
+    const activeKey = currentFile ?? '__untitled__'
+    const editorMode = useEditorStore.getState().mode
+    if (editorMode !== 'markdown') return
+    const revisionStore = useRevisionStore.getState()
+    revisionStore.setCompareBaseline(activeKey, {
+      kind: 'file',
+      label: fileBasename(targetPath),
+      filePath: targetPath,
+      content: null,
+      loading: true,
+      error: null,
+    })
+    revisionStore.setCompareMode(activeKey, true)
+    try {
+      const readRes = await window.electronAPI.file.readText(targetPath)
+      if (readRes?.success && readRes.data) {
+        revisionStore.setCompareBaseline(activeKey, {
+          kind: 'file',
+          label: fileBasename(targetPath),
+          filePath: targetPath,
+          content: readRes.data.content,
+          loading: false,
+          error: null,
+        })
+      } else {
+        revisionStore.setCompareBaseline(activeKey, {
+          kind: 'file',
+          label: fileBasename(targetPath),
+          filePath: targetPath,
+          content: null,
+          loading: false,
+          error: readRes?.error ?? '无法读取基准文件',
+        })
+      }
+    } catch (err) {
+      revisionStore.setCompareBaseline(activeKey, {
+        kind: 'file',
+        label: fileBasename(targetPath),
+        filePath: targetPath,
+        content: null,
+        loading: false,
+        error: err instanceof Error ? err.message : '无法读取基准文件',
+      })
+    }
+  }, [currentFile])
+
   if (!workspaceRoot) {
     return <p className="text-app-xs text-[var(--text-hint)] px-1">未打开文件夹</p>
   }
@@ -183,9 +264,13 @@ export function WorkspaceTreePanel({
         currentFile={currentFile}
         onOpenFile={onOpenFile}
         onContextFile={(path, x, y) => setContextFile({ path, x, y })}
+        onCompareFile={isCurrentMarkdown ? handleCompareFile : undefined}
       />
-      {contextFile && <div style={{ position: 'fixed', left: contextFile.x, top: contextFile.y, zIndex: 200 }} className="rounded border border-[var(--border-visible)] bg-[var(--bg-card)] shadow-lg">
-        <button type="button" className="px-3 py-2 text-app-sm text-[var(--text-primary)] hover:bg-[var(--hover)]" onClick={() => { const filePath = contextFile.path; setContextFile(null); void openNewWindow(filePath) }}>在新窗口打开</button>
+      {contextFile && <div style={{ position: 'fixed', left: contextFile.x, top: contextFile.y, zIndex: 200 }} className="flux-rounded-popover" role="menu">
+        <button type="button" role="menuitem" className="flux-rounded-popover-item" onClick={() => { const filePath = contextFile.path; setContextFile(null); void openNewWindow(filePath) }}>在新窗口打开</button>
+        {isCurrentMarkdown && isMarkdownExt(contextFile.path) && contextFile.path !== currentFile && (
+          <button type="button" role="menuitem" className="flux-rounded-popover-item" onClick={() => { const filePath = contextFile.path; setContextFile(null); void handleCompareFile(filePath) }}>与当前文档对比</button>
+        )}
       </div>}
       {scanStatus === 'scanning' && <p className="text-app-xs text-[var(--text-hint)] px-1 pt-1">正在扫描…</p>}
     </>

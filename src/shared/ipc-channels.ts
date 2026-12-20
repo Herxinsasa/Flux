@@ -74,6 +74,8 @@ export const IPC_CHANNELS = {
   EDITOR_CHANGE_APPLIED: 'editor:change-applied',
   CHAT_QUOTE_TEXT: 'chat:quote-text',
   EXPORT_REPORT: 'export:report',
+  EXPORT_PDF: 'export:pdf',
+  GIT_READ_HEAD_FILE: 'git:read-head-file',
   LOG_GET_INDEX: 'log:get-index',
   LOG_INDEX: 'log:index',
   LOG_CANCEL_INDEX: 'log:cancel-index',

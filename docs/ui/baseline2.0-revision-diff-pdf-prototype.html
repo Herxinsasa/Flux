@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flux 修订 · 对比 · 导出 PDF 界面原型</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    /* 独立打开时的页面默认色（不影响 Flux 模拟窗口内部色板） */
+    body {
+      margin: 0;
+      padding: 16px 20px;
+      background: #f3f4f6;
+      color: #1f2329;
+      font-family: 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Microsoft YaHei UI', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* 作用域限定在模拟窗口，使用更圆润舒适的中西文无衬线字体栈 */
+    .flux-window[data-flux-theme="dark"] {
+      --f-bg-primary: #1b1b1e;
+      --f-bg-panel: #18181b;
+      --f-bg-card: #262629;
+      --f-bg-popover: #2b2b2f;
+      --f-bg-viewer: #202023;
+      --f-border-subtle: rgba(255, 255, 255, 0.07);
+      --f-border-visible: rgba(255, 255, 255, 0.12);
+      --f-code-bg: #2a2a2e;
+      --f-table-head: #2e2e33;
+      --f-table-border: rgba(255, 255, 255, 0.14);
+      --f-text-primary: #f2f2f5;
+      --f-text-secondary: #b8b8c0;
+      --f-text-tertiary: #84848d;
+      --f-text-hint: #63636b;
+      --f-accent: #2f8fff;
+      --f-accent-soft: rgba(47, 143, 255, 0.15);
+      --f-hover: rgba(255, 255, 255, 0.055);
+      --f-selection: rgba(255, 255, 255, 0.09);
+      --f-shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      /* 修订语义色（克制柔和） */
+      --rev-add-bg: rgba(74, 204, 128, 0.14);
+      --rev-add-strong: rgba(74, 204, 128, 0.28);
+      --rev-add-fg: #7be0a3;
+      --rev-add-bar: #4acc80;
+      --rev-del-bg: rgba(240, 108, 108, 0.14);
+      --rev-del-strong: rgba(240, 108, 108, 0.28);
+      --rev-del-fg: #f59c9c;
+      --rev-del-bar: #e86b6b;
+      --rev-mod-bar: #e4b562;
+    }
+
+    .flux-window[data-flux-theme="light"] {
+      --f-bg-primary: #ffffff;
+      --f-bg-panel: #f7f8fa;
+      --f-bg-card: #f2f4f7;
+      --f-bg-popover: #ffffff;
+      --f-bg-viewer: #fcfcfd;
+      --f-border-subtle: rgba(15, 23, 42, 0.06);
+      --f-border-visible: rgba(15, 23, 42, 0.11);
+      --f-code-bg: #f3f4f6;
+      --f-table-head: #f0f2f5;
+      --f-table-border: rgba(15, 23, 42, 0.11);
+      --f-text-primary: #1f2329;
+      --f-text-secondary: #525965;
+      --f-text-tertiary: #7b8290;
+      --f-text-hint: #9aa1ae;
+      --f-accent: #0969da;
+      --f-accent-soft: rgba(9, 105, 218, 0.10);
+      --f-hover: rgba(15, 23, 42, 0.045);
+      --f-selection: rgba(15, 23, 42, 0.075);
+      --f-shadow-pop: 0 12px 32px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.08);
+      /* 修订语义色 */
+      --rev-add-bg: rgba(26, 158, 79, 0.10);
+      --rev-add-strong: rgba(26, 158, 79, 0.22);
+      --rev-add-fg: #147a3e;
+      --rev-add-bar: #1a9e4f;
+      --rev-del-bg: rgba(217, 56, 56, 0.09);
+      --rev-del-strong: rgba(217, 56, 56, 0.20);
+      --rev-del-fg: #b82929;
+      --rev-del-bar: #d93838;
+      --rev-mod-bar: #c98a18;
+    }
+
+    .flux-window {
+      background: var(--f-bg-viewer);
+      color: var(--f-text-primary);
+      border: 1px solid var(--f-border-visible);
+      font-family: 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      letter-spacing: 0.01em;
+    }
+
+    .flux-mono {
+      font-family: 'Maple Mono', 'JetBrains Mono', 'SF Mono', 'Cascadia Code', 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Microsoft YaHei UI', monospace;
+      font-variant-ligatures: contextual;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      letter-spacing: 0.012em;
+      font-size: 13px;
+    }
+
+    .rev-add {
+      background: var(--rev-add-bg);
+      color: var(--rev-add-fg);
+      border-radius: 4px;
+      padding: 1px 4px;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+    }
+
+    .rev-del {
+      background: var(--rev-del-bg);
+      color: var(--rev-del-fg);
+      text-decoration: line-through;
+      text-decoration-color: var(--rev-del-bar);
+      text-decoration-thickness: 1.5px;
+      border-radius: 4px;
+      padding: 1px 4px;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+    }
+
+    /* 轻量左色条 */
+    .rev-block {
+      border-left: 2.5px solid transparent;
+      padding-left: 14px;
+      margin-left: -16.5px;
+      border-radius: 2px;
+      transition: border-color 160ms ease, background 160ms ease;
+    }
+    .rev-block.is-add { border-left-color: var(--rev-add-bar); }
+    .rev-block.is-del { border-left-color: var(--rev-del-bar); }
+    .rev-block.is-mod { border-left-color: var(--rev-mod-bar); }
+    .rev-block.is-active {
+      background: var(--f-hover);
+    }
+
+    /* 滑动开关 */
+    .flux-switch {
+      width: 30px;
+      height: 17px;
+      border-radius: 999px;
+      padding: 2px;
+      transition: background 180ms ease;
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .flux-switch-thumb {
+      width: 13px;
+      height: 13px;
+      border-radius: 999px;
+      background: #ffffff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* 圆润下拉菜单 */
+    .flux-popover {
+      background: var(--f-bg-popover);
+      box-shadow: var(--f-shadow-pop);
+      border-radius: 10px;
+      padding: 4px;
+      min-width: 136px;
+      z-index: 40;
+    }
+    .flux-popover-item {
+      width: 100%;
+      text-align: left;
+      padding: 6px 10px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      color: var(--f-text-primary);
+      background: transparent;
+      border: 0;
+      cursor: pointer;
+      transition: background 120ms ease;
+    }
+    .flux-popover-item:hover {
+      background: var(--f-hover);
+    }
+
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <div class="max-w-6xl mx-auto space-y-4 min-w-0">
+
+    <!-- 外部极简切换条（仅原型查看控制，不属于 Flux 生产界面） -->
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span class="font-semibold text-sm">Flux 已确认设计稿</span>
+        <span style="color: #6b7280;">修订 · 对比 · 导出 PDF · 圆润排版（2026-12-20）</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="outer-theme-btn" class="px-3 py-1.5 rounded-lg bg-white border border-gray-200 cursor-pointer hover:bg-gray-50">
+          切换明暗主题
+        </button>
+        <button id="outer-reset-btn" class="px-3 py-1.5 rounded-lg bg-white border border-gray-200 cursor-pointer hover:bg-gray-50">
+          重置演示
+        </button>
+      </div>
+    </div>
+
+    <!-- 模拟 Flux 窗口 -->
+    <div id="flux-app" class="flux-window rounded-2xl overflow-hidden shadow-xl" data-flux-theme="light">
+
+      <!-- 1. TitleBar（文件菜单含「导出为 PDF…」入口） -->
+      <div class="h-9 flex items-center justify-between px-2 shrink-0 relative" style="background: var(--f-bg-primary); border-bottom: 1px solid var(--f-border-subtle);">
+        <div class="flex items-center gap-0.5 text-xs overflow-visible whitespace-nowrap" style="color: var(--f-text-secondary);">
+          <div class="relative inline-block">
+            <button id="btn-file-menu" class="px-2.5 py-1 rounded-md cursor-pointer" style="border:0; background: transparent; color: inherit;">文件</button>
+            <div id="file-menu-popover" class="flux-popover hidden absolute left-0 top-full mt-1" style="min-width: 196px;">
+              <button type="button" class="flux-popover-item"><span>新建窗口</span><span style="color: var(--f-text-hint); font-size: 11px;">Ctrl+Shift+N</span></button>
+              <button type="button" class="flux-popover-item"><span>打开文件</span></button>
+              <button type="button" class="flux-popover-item"><span>打开文件夹</span></button>
+              <button type="button" class="flux-popover-item"><span>新建文件</span></button>
+              <div class="my-1 mx-2" style="height: 1px; background: var(--f-border-subtle);"></div>
+              <button id="btn-export-pdf-demo" type="button" class="flux-popover-item font-medium"><span>导出为 PDF…</span></button>
+            </div>
+          </div>
+          <span class="px-2.5 py-1 rounded-md">编辑</span>
+          <span class="px-2.5 py-1 rounded-md">段落</span>
+          <span class="px-2.5 py-1 rounded-md">查看</span>
+          <span class="px-2.5 py-1 rounded-md">帮助</span>
+        </div>
+        <div class="flex items-center gap-1 pr-1 shrink-0" style="color: var(--f-text-tertiary);">
+          <button id="btn-toggle-sidebar" title="工作区" class="w-7 h-7 rounded-md flex items-center justify-center cursor-pointer" style="border: 0; background: transparent; color: inherit;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+          </button>
+          <button id="btn-flux-theme" title="主题" class="w-7 h-7 rounded-md flex items-center justify-center cursor-pointer" style="border: 0; background: transparent; color: inherit;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. 主体双栏（无右侧修订清单） -->
+      <div class="flex flex-col md:flex-row min-h-[540px] min-w-0">
+
+        <!-- 左侧文件树 -->
+        <aside id="flux-sidebar" class="w-full md:w-52 shrink-0 flex flex-col py-3 px-2.5" style="background: var(--f-bg-panel); border-right: 1px solid var(--f-border-subtle); border-bottom: 1px solid var(--f-border-subtle);">
+          <div class="flex items-center justify-between px-2 pb-3">
+            <span class="font-semibold text-sm tracking-tight">Flux</span>
+            <span class="text-xs" style="color: var(--f-text-hint);">docs</span>
+          </div>
+          <div class="space-y-0.5 text-xs">
+            <div class="px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 font-medium" style="background: var(--f-selection); color: var(--f-text-primary);">
+              <span class="truncate">导出与并发设计.md</span>
+              <span id="sidebar-dot" class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--rev-mod-bar);"></span>
+            </div>
+            <button data-pick-compare="旧版设计.md" class="w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 cursor-pointer group transition-colors" style="color: var(--f-text-secondary); background: transparent; border: 0;">
+              <span class="truncate">旧版设计.md</span>
+              <span class="opacity-0 group-hover:opacity-100 transition-opacity shrink-0" style="color: var(--f-accent);">对比</span>
+            </button>
+            <button data-pick-compare="export-pdf-req.md" class="w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 cursor-pointer group transition-colors" style="color: var(--f-text-secondary); background: transparent; border: 0;">
+              <span class="truncate">export-pdf-req.md</span>
+              <span class="opacity-0 group-hover:opacity-100 transition-opacity shrink-0" style="color: var(--f-accent);">对比</span>
+            </button>
+            <div class="px-2.5 py-2 rounded-lg truncate" style="color: var(--f-text-tertiary);">README.md</div>
+          </div>
+        </aside>
+
+        <!-- 中央编辑区 -->
+        <main class="flex-1 min-w-0 flex flex-col" style="background: var(--f-bg-viewer);">
+
+          <!-- 主工具栏 -->
+          <div class="flex flex-wrap items-center gap-3 px-4 py-2.5 shrink-0" style="background: var(--f-bg-viewer); border-bottom: 1px solid var(--f-border-subtle);">
+            <div class="inline-flex items-center p-0.5 rounded-lg" style="background: var(--f-bg-card); border: 1px solid var(--f-border-subtle);">
+              <button data-surface="wysiwyg" class="surface-btn px-3 py-1 rounded-md text-xs cursor-pointer transition-all" style="border: 0;">编辑</button>
+              <button data-surface="source" class="surface-btn px-3 py-1 rounded-md text-xs cursor-pointer transition-all" style="border: 0;">源码</button>
+              <button data-surface="compare" class="surface-btn px-3 py-1 rounded-md text-xs cursor-pointer transition-all" style="border: 0;">对比</button>
+            </div>
+
+            <div class="flex items-center gap-3 ml-auto">
+              <button id="btn-track-switch" type="button" class="inline-flex items-center gap-2 px-2 py-1 rounded-lg cursor-pointer transition-colors" style="border: 0; background: transparent;">
+                <span class="text-xs font-medium" style="color: var(--f-text-secondary);">修订</span>
+                <span id="track-switch-track" class="flux-switch">
+                  <span id="track-switch-thumb" class="flux-switch-thumb"></span>
+                </span>
+              </button>
+
+              <span class="h-3.5 w-px hidden sm:inline-block" style="background: var(--f-border-visible);"></span>
+
+              <span class="hidden sm:inline text-xs tabular-nums" style="color: var(--f-text-tertiary);">100%</span>
+            </div>
+          </div>
+
+          <!-- 次级栏（关闭修订开关后自动隐藏） -->
+          <div id="sub-bar" class="px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0" style="background: var(--f-bg-viewer); border-bottom: 1px solid var(--f-border-subtle);">
+          </div>
+
+          <!-- 内容区 -->
+          <div id="stage" class="flex-1 min-w-0 overflow-auto px-5 py-7 sm:px-10 sm:py-9">
+          </div>
+        </main>
+      </div>
+
+      <!-- 3. 底部状态栏 -->
+      <div class="h-8 px-4 flex items-center justify-between text-xs shrink-0" style="background: var(--f-bg-panel); border-top: 1px solid var(--f-border-subtle); color: var(--f-text-hint);">
+        <span class="truncate">导出与并发设计.md · 18 行 · 1.4 KB</span>
+        <span id="status-right" class="shrink-0 tabular-nums">Markdown</span>
+      </div>
+    </div>
+
+    <div id="pdf-toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl text-xs shadow-lg bg-gray-900 text-white z-50">
+      示意：默认按「无标记（当前改后正文）」导出为 PDF
+    </div>
+
+  </div>
+
+  <script>
+    const INITIAL_REVS = [
+      { id: 'r1', kind: 'mod', oldText: '2000ms，超时后直接抛出异常提示。', newText: '5000ms，并支持取消恢复。' },
+      { id: 'r2', kind: 'del', oldText: '暂不支持 Mermaid 图表等待', newText: '' },
+      { id: 'r3', kind: 'add', oldText: '', newText: '等待图片与 Mermaid 渲染完成后再导出' },
+      { id: 'r4', kind: 'mod', oldText: '仅浅色', newText: '浅色 / 跟随主题' },
+      { id: 'r5', kind: 'mod', oldText: 'false', newText: 'true' }
+    ];
+
+    const state = {
+      theme: 'light',
+      surface: 'wysiwyg',
+      tracking: true,
+      markup: 'all',
+      baseline: 'snapshot',
+      diffLayout: 'split',
+      onlyChanges: false,
+      activeId: 'r1',
+      sidebarOpen: true,
+      openMenu: null,
+      fileMenuOpen: false,
+      statuses: {}
+    };
+
+    const MARKUP_LABEL = { all: '所有标记', simple: '简单标记', none: '无标记' };
+    const BASELINE_LABEL = { snapshot: '修订快照', saved: '已保存版本', git: 'Git HEAD' };
+
+    function reset() {
+      state.statuses = {};
+      INITIAL_REVS.forEach(r => state.statuses[r.id] = 'pending');
+      state.tracking = true;
+      state.markup = 'all';
+      state.activeId = 'r1';
+      state.openMenu = null;
+      state.fileMenuOpen = false;
+      render();
+    }
+
+    function pending() {
+      return INITIAL_REVS.filter(r => state.statuses[r.id] === 'pending');
+    }
+
+    function curBaselineLabel() {
+      return BASELINE_LABEL[state.baseline] || state.baseline;
+    }
+
+    function esc(s) {
+      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function decide(id, status) {
+      state.statuses[id] = status;
+      const list = pending();
+      if (!list.some(r => r.id === state.activeId)) {
+        state.activeId = list[0]?.id ?? null;
+      }
+      render();
+    }
+
+    function step(delta) {
+      const list = pending();
+      if (!list.length) return;
+      const i = list.findIndex(r => r.id === state.activeId);
+      state.activeId = list[(i + delta + list.length) % list.length].id;
+      render();
+    }
+
+    function chevron() {
+      return `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.65"><path d="m6 9 6 6 6-6"/></svg>`;
+    }
+
+    function checkIcon() {
+      return `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="color: var(--f-accent)"><path d="M20 6 9 17l-5-5"/></svg>`;
+    }
+
+    function renderDropdown(key, label, items, selectedVal, alignRight = false) {
+      const isOpen = state.openMenu === key;
+      return `
+        <div class="relative inline-block">
+          <button data-menu-toggle="${key}" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs cursor-pointer transition-colors" style="background: var(--f-bg-card); color: var(--f-text-primary); border: 1px solid var(--f-border-subtle);">
+            <span>${esc(label)}</span>
+            ${chevron()}
+          </button>
+          ${isOpen ? `
+            <div class="flux-popover absolute top-full mt-1.5 ${alignRight ? 'right-0' : 'left-0'}">
+              ${items.map(it => `
+                <button data-menu-pick="${key}:${esc(it.value)}" class="flux-popover-item">
+                  <span>${esc(it.label)}</span>
+                  ${selectedVal === it.value ? checkIcon() : ''}
+                </button>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderSubBar() {
+      const bar = document.getElementById('sub-bar');
+      const list = pending();
+
+      if (state.surface === 'compare') {
+        bar.style.display = '';
+        const adds = list.filter(r => r.kind !== 'del').length;
+        const dels = list.filter(r => r.kind !== 'add').length;
+        const baselineItems = [
+          { value: 'snapshot', label: '修订快照' },
+          { value: 'saved', label: '已保存版本' },
+          { value: 'git', label: 'Git HEAD' },
+          { value: '旧版设计.md', label: '选择本地文件…' }
+        ];
+        bar.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2">
+            ${renderDropdown('baseline', curBaselineLabel(), baselineItems, state.baseline)}
+            <span class="text-xs px-1" style="color: var(--f-text-hint);">vs</span>
+            <span style="color: var(--f-text-secondary);">当前文档</span>
+            <span class="flux-mono tabular-nums ml-1.5" style="color: var(--rev-add-fg);">+${adds}</span>
+            <span class="flux-mono tabular-nums" style="color: var(--rev-del-fg);">−${dels}</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex p-0.5 rounded-lg" style="background: var(--f-bg-card); border: 1px solid var(--f-border-subtle);">
+              <button data-layout="split" class="px-2.5 py-0.5 rounded-md cursor-pointer" style="border:0; background:${state.diffLayout==='split' ? 'var(--f-bg-popover)' : 'transparent'}; color: var(--f-text-primary); box-shadow:${state.diffLayout==='split' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none'}">并排</button>
+              <button data-layout="unified" class="px-2.5 py-0.5 rounded-md cursor-pointer" style="border:0; background:${state.diffLayout==='unified' ? 'var(--f-bg-popover)' : 'transparent'}; color: var(--f-text-primary); box-shadow:${state.diffLayout==='unified' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none'}">单栏</button>
+            </div>
+            <button id="btn-only-changes" class="px-2.5 py-1 rounded-lg cursor-pointer" style="background:${state.onlyChanges ? 'var(--f-accent-soft)' : 'transparent'}; color:${state.onlyChanges ? 'var(--f-accent)' : 'var(--f-text-secondary)'}; border: 1px solid ${state.onlyChanges ? 'transparent' : 'var(--f-border-subtle)'};">
+              仅看改动
+            </button>
+          </div>
+        `;
+        bar.querySelectorAll('[data-layout]').forEach(b => {
+          b.onclick = () => { state.diffLayout = b.dataset.layout; render(); };
+        });
+        document.getElementById('btn-only-changes').onclick = () => { state.onlyChanges = !state.onlyChanges; render(); };
+        bindMenus(bar);
+        return;
+      }
+
+      if (!state.tracking) {
+        bar.style.display = 'none';
+        return;
+      }
+
+      bar.style.display = '';
+      const activeIdx = list.findIndex(r => r.id === state.activeId);
+      const markupItems = [
+        { value: 'all', label: '所有标记' },
+        { value: 'simple', label: '简单标记' },
+        { value: 'none', label: '无标记' }
+      ];
+      const baselineItems = [
+        { value: 'snapshot', label: '修订快照' },
+        { value: 'saved', label: '已保存版本' },
+        { value: 'git', label: 'Git HEAD' }
+      ];
+      const moreItems = [
+        { value: 'acceptAll', label: '全部接受' },
+        { value: 'rejectAll', label: '全部拒绝' }
+      ];
+
+      bar.innerHTML = `
+        <div class="flex flex-wrap items-center gap-2">
+          ${renderDropdown('markup', MARKUP_LABEL[state.markup], markupItems, state.markup)}
+          ${renderDropdown('baseline', curBaselineLabel(), baselineItems, state.baseline)}
+        </div>
+        <div class="flex items-center gap-1.5">
+          ${list.length > 0 ? `
+            <button id="btn-prev" class="w-6 h-6 rounded-md cursor-pointer flex items-center justify-center" style="border:0; background: var(--f-hover); color: var(--f-text-secondary);">‹</button>
+            <span class="tabular-nums px-1" style="color: var(--f-text-tertiary);">${activeIdx >= 0 ? activeIdx + 1 : 0} / ${list.length}</span>
+            <button id="btn-next" class="w-6 h-6 rounded-md cursor-pointer flex items-center justify-center" style="border:0; background: var(--f-hover); color: var(--f-text-secondary);">›</button>
+            <span class="h-3.5 w-px mx-1" style="background: var(--f-border-visible);"></span>
+            <button id="btn-accept" class="px-2.5 py-1 rounded-lg font-medium cursor-pointer" style="background: var(--rev-add-bg); color: var(--rev-add-fg); border: 0;">接受</button>
+            <button id="btn-reject" class="px-2.5 py-1 rounded-lg font-medium cursor-pointer" style="background: var(--rev-del-bg); color: var(--rev-del-fg); border: 0;">拒绝</button>
+            ${renderDropdown('more', '⋯', moreItems, null, true)}
+          ` : `
+            <span style="color: var(--f-text-hint);">已全部处理</span>
+          `}
+        </div>
+      `;
+
+      if (list.length > 0) {
+        document.getElementById('btn-prev').onclick = () => step(-1);
+        document.getElementById('btn-next').onclick = () => step(1);
+        document.getElementById('btn-accept').onclick = () => { if (state.activeId) decide(state.activeId, 'accepted'); };
+        document.getElementById('btn-reject').onclick = () => { if (state.activeId) decide(state.activeId, 'rejected'); };
+      }
+      bindMenus(bar);
+    }
+
+    function bindMenus(root) {
+      root.querySelectorAll('[data-menu-toggle]').forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          state.fileMenuOpen = false;
+          const k = btn.dataset.menuToggle;
+          state.openMenu = state.openMenu === k ? null : k;
+          render();
+        };
+      });
+      root.querySelectorAll('[data-menu-pick]').forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const [key, val] = btn.dataset.menuPick.split(':');
+          state.openMenu = null;
+          if (key === 'markup') state.markup = val;
+          if (key === 'baseline') state.baseline = val;
+          if (key === 'more') {
+            if (val === 'acceptAll') INITIAL_REVS.forEach(r => { if (state.statuses[r.id]==='pending') state.statuses[r.id] = 'accepted'; });
+            if (val === 'rejectAll') INITIAL_REVS.forEach(r => { if (state.statuses[r.id]==='pending') state.statuses[r.id] = 'rejected'; });
+            state.activeId = null;
+          }
+          render();
+        };
+      });
+    }
+
+    function wrap(id, kind, html) {
+      const pend = state.tracking && state.statuses[id] === 'pending' && state.markup !== 'none';
+      const active = pend && state.activeId === id;
+      return `<div ${pend ? `data-rev="${id}"` : ''} class="rev-block ${pend ? `is-${kind} cursor-pointer` : ''} ${active ? 'is-active' : ''}">${html}</div>`;
+    }
+
+    function renderWysiwyg() {
+      const all = state.tracking && state.markup === 'all';
+      const s = state.statuses;
+
+      const p1 = s.r1 === 'rejected'
+        ? '点击「导出 PDF」后，主进程通过隐藏窗口等待异步资源就绪，默认超时为 <code class="flux-mono text-xs px-1.5 py-0.5 rounded" style="background: var(--f-code-bg);">2000ms</code>，超时后直接抛出异常提示。'
+        : (s.r1 === 'accepted' || !all
+          ? '点击「导出 PDF」后，主进程通过隐藏窗口等待异步资源就绪，默认超时为 <code class="flux-mono text-xs px-1.5 py-0.5 rounded" style="background: var(--f-code-bg);">5000ms</code>，并支持取消恢复。'
+          : '点击「导出 PDF」后，主进程通过隐藏窗口等待异步资源就绪，默认超时为 <span class="rev-del">2000ms，超时后直接抛出异常提示。</span> <span class="rev-add">5000ms，并支持取消恢复。</span>');
+
+      const li2 = s.r2 === 'rejected'
+        ? '<li>暂不支持 Mermaid 图表等待</li>'
+        : (s.r2 === 'pending' && all ? wrap('r2', 'del', `<li><span class="rev-del">暂不支持 Mermaid 图表等待</span></li>`) : '');
+
+      const li3 = s.r3 === 'accepted'
+        ? '<li>等待图片与 Mermaid 渲染完成后再导出</li>'
+        : (s.r3 === 'pending' ? wrap('r3', 'add', `<li>${all ? '<span class="rev-add">等待图片与 Mermaid 渲染完成后再导出</span>' : '等待图片与 Mermaid 渲染完成后再导出'}</li>`) : '');
+
+      const cell = s.r4 === 'rejected'
+        ? '仅浅色'
+        : (s.r4 === 'accepted' || !all ? '浅色 / 跟随主题' : '<span class="rev-del">仅浅色</span> <span class="rev-add">浅色 / 跟随主题</span>');
+
+      const codeLine = s.r5 === 'rejected'
+        ? '  printBackground: false,'
+        : (s.r5 === 'accepted' || !all ? '  printBackground: true,' : '  printBackground: <span class="rev-del">false</span> <span class="rev-add">true</span>,');
+
+      return `
+        <article class="max-w-2xl mx-auto space-y-6 text-[15px] leading-[1.85]">
+          <h2 class="text-xl font-semibold tracking-tight pb-2" style="border-bottom: 1px solid var(--f-border-subtle);">1. 导出与并发策略</h2>
+
+          ${wrap('r1', 'mod', `<p>${p1}</p>`)}
+
+          <ul class="list-disc pl-5 space-y-2">
+            <li>导出前自动折叠侧边栏，避免影响版心宽度</li>
+            ${li2}
+            ${li3}
+          </ul>
+
+          ${wrap('r4', 'mod', `
+            <div class="overflow-x-auto rounded-lg" style="border: 1px solid var(--f-table-border);">
+              <table class="w-full text-xs border-collapse">
+                <thead>
+                  <tr style="background: var(--f-table-head);">
+                    <th class="text-left px-3.5 py-2.5 font-medium" style="border-bottom: 1px solid var(--f-table-border);">配置项</th>
+                    <th class="text-left px-3.5 py-2.5 font-medium" style="border-bottom: 1px solid var(--f-table-border); border-left: 1px solid var(--f-table-border);">默认值</th>
+                    <th class="text-left px-3.5 py-2.5 font-medium" style="border-bottom: 1px solid var(--f-table-border); border-left: 1px solid var(--f-table-border);">说明</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="px-3.5 py-2.5">纸张主题</td>
+                    <td class="px-3.5 py-2.5" style="border-left: 1px solid var(--f-table-border);">${cell}</td>
+                    <td class="px-3.5 py-2.5" style="border-left: 1px solid var(--f-table-border); color: var(--f-text-secondary);">导出时的背景配色</td>
+                  </tr>
+                  <tr>
+                    <td class="px-3.5 py-2.5" style="border-top: 1px solid var(--f-table-border);">边距</td>
+                    <td class="px-3.5 py-2.5 tabular-nums" style="border-top: 1px solid var(--f-table-border); border-left: 1px solid var(--f-table-border);">16mm</td>
+                    <td class="px-3.5 py-2.5" style="border-top: 1px solid var(--f-table-border); border-left: 1px solid var(--f-table-border); color: var(--f-text-secondary);">统一页边距</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          `)}
+
+          ${wrap('r5', 'mod', `
+            <pre class="p-4 rounded-xl flux-mono text-xs leading-6 overflow-x-auto" style="background: var(--f-code-bg);"><code>const pdfBuffer = await win.webContents.printToPDF({
+${codeLine}
+  pageSize: "A4"
+})</code></pre>
+          `)}
+        </article>
+      `;
+    }
+
+    function renderSource() {
+      const all = state.tracking && state.markup === 'all';
+      const s = state.statuses;
+      const line = (no, html, id, kind) => {
+        const pend = state.tracking && id && s[id] === 'pending' && state.markup !== 'none';
+        const active = pend && state.activeId === id;
+        return `
+          <div ${pend ? `data-rev="${id}"` : ''} class="flex min-w-0 ${pend ? 'cursor-pointer' : ''}" style="border-left: 2.5px solid ${pend ? `var(--rev-${kind}-bar)` : 'transparent'}; background: ${active ? 'var(--f-hover)' : 'transparent'};">
+            <span class="w-9 shrink-0 text-right pr-2.5 select-none tabular-nums" style="color: var(--f-text-hint);">${no}</span>
+            <span class="px-2 whitespace-pre-wrap break-all flex-1">${html}</span>
+          </div>
+        `;
+      };
+      const rows = [
+        line(1, '## 1. 导出与并发策略'),
+        line(2, ' '),
+        line(3, s.r1==='rejected' ? '默认超时为 `2000ms`，超时后直接抛出异常提示。' : (s.r1==='accepted' || !all ? '默认超时为 `5000ms`，并支持取消恢复。' : '默认超时为 `<span class="rev-del">2000ms`，超时后直接抛出异常提示。</span> <span class="rev-add">5000ms`，并支持取消恢复。</span>'), 'r1', 'mod'),
+        line(4, ' '),
+        line(5, '- 导出前自动折叠侧边栏，避免影响版心宽度'),
+        ...(s.r2==='rejected' ? [line(6, '- 暂不支持 Mermaid 图表等待')] : (s.r2==='pending' && all ? [line(6, '<span class="rev-del">- 暂不支持 Mermaid 图表等待</span>', 'r2', 'del')] : [])),
+        ...(s.r3==='accepted' ? [line(7, '- 等待图片与 Mermaid 渲染完成后再导出')] : (s.r3==='pending' ? [line(7, all ? '<span class="rev-add">- 等待图片与 Mermaid 渲染完成后再导出</span>' : '- 等待图片与 Mermaid 渲染完成后再导出', 'r3', 'add')] : [])),
+        line(8, ' '),
+        line(9, '| 配置项 | 默认值 | 说明 |'),
+        line(10, '| --- | --- | --- |'),
+        line(11, s.r4==='rejected' ? '| 纸张主题 | 仅浅色 | 导出时的背景配色 |' : (s.r4==='accepted' || !all ? '| 纸张主题 | 浅色 / 跟随主题 | 导出时的背景配色 |' : '| 纸张主题 | <span class="rev-del">仅浅色</span> <span class="rev-add">浅色 / 跟随主题</span> | 导出时的背景配色 |'), 'r4', 'mod'),
+        line(12, '| 边距 | 16mm | 统一页边距 |'),
+        line(13, ' '),
+        line(14, '```ts'),
+        line(15, 'const pdfBuffer = await win.webContents.printToPDF({'),
+        line(16, s.r5==='rejected' ? '  printBackground: false,' : (s.r5==='accepted' || !all ? '  printBackground: true,' : '  printBackground: <span class="rev-del">false</span> <span class="rev-add">true</span>,'), 'r5', 'mod'),
+        line(17, '  pageSize: "A4"'),
+        line(18, '})'),
+        line(19, '```')
+      ];
+      return `<div class="max-w-3xl mx-auto flux-mono leading-[1.85]">${rows.join('')}</div>`;
+    }
+
+    function diffPairs() {
+      return [
+        { lNo: 1, rNo: 1, l: '## 1. 导出与并发策略', r: '## 1. 导出与并发策略' },
+        { lNo: 2, rNo: 2, l: '', r: '' },
+        { lNo: 3, rNo: 3, l: '默认超时为 `2000ms`，超时后直接抛出异常提示。', r: '默认超时为 `5000ms`，并支持取消恢复。', id: 'r1', ls: '2000ms`，超时后直接抛出异常提示。', rs: '5000ms`，并支持取消恢复。' },
+        { lNo: 4, rNo: 4, l: '', r: '' },
+        { lNo: 5, rNo: 5, l: '- 导出前自动折叠侧边栏，避免影响版心宽度', r: '- 导出前自动折叠侧边栏，避免影响版心宽度' },
+        { lNo: 6, rNo: null, l: '- 暂不支持 Mermaid 图表等待', r: null, id: 'r2' },
+        { lNo: null, rNo: 6, l: null, r: '- 等待图片与 Mermaid 渲染完成后再导出', id: 'r3' },
+        { lNo: 7, rNo: 7, l: '', r: '' },
+        { lNo: 8, rNo: 8, l: '| 纸张主题 | 仅浅色 | 导出时的背景配色 |', r: '| 纸张主题 | 浅色 / 跟随主题 | 导出时的背景配色 |', id: 'r4', ls: '仅浅色', rs: '浅色 / 跟随主题' },
+        { lNo: 9, rNo: 9, l: '| 边距 | 16mm | 统一页边距 |', r: '| 边距 | 16mm | 统一页边距 |' },
+        { lNo: 10, rNo: 10, l: '', r: '' },
+        { lNo: 11, rNo: 11, l: '```ts', r: '```ts' },
+        { lNo: 12, rNo: 12, l: '  printBackground: false,', r: '  printBackground: true,', id: 'r5', ls: 'false', rs: 'true' },
+        { lNo: 13, rNo: 13, l: '  pageSize: "A4"', r: '  pageSize: "A4"' },
+        { lNo: 14, rNo: 14, l: '```', r: '```' }
+      ];
+    }
+
+    function hl(text, strong, bgVar) {
+      if (text == null) return '';
+      if (!text) return ' ';
+      const e = esc(text);
+      if (!strong) return e;
+      return e.replace(esc(strong), `<span class="rounded px-0.5" style="background: var(${bgVar});">${esc(strong)}</span>`);
+    }
+
+    function renderCompare() {
+      const pairs = diffPairs();
+      const visible = state.onlyChanges
+        ? pairs.filter((p, i) => {
+            const pend = p.id && state.statuses[p.id] === 'pending';
+            const prev = pairs[i - 1], next = pairs[i + 1];
+            return pend || (prev?.id && state.statuses[prev.id]==='pending') || (next?.id && state.statuses[next.id]==='pending');
+          })
+        : pairs;
+
+      if (state.diffLayout === 'split') {
+        return `
+          <div class="rounded-xl overflow-hidden text-xs" style="border: 1px solid var(--f-border-visible);">
+            <div class="hidden md:grid grid-cols-[1fr_80px_1fr] text-xs" style="background: var(--f-bg-panel); border-bottom: 1px solid var(--f-border-subtle); color: var(--f-text-tertiary);">
+              <div class="px-3 py-1.5 truncate">${esc(curBaselineLabel())}（左 · 基准）</div>
+              <div class="px-1 py-1.5 text-center">操作</div>
+              <div class="px-3 py-1.5 truncate">当前文档（右 · 编辑稿）</div>
+            </div>
+            <div class="flux-mono leading-[1.8]">
+            ${visible.map(p => {
+              const pend = p.id && state.statuses[p.id] === 'pending';
+              const rej = p.id && state.statuses[p.id] === 'rejected';
+              const rText = rej ? p.l : p.r;
+              return `
+                <div class="grid grid-cols-1 md:grid-cols-[1fr_80px_1fr]" style="border-bottom: 1px solid var(--f-border-subtle);">
+                  <div class="flex min-w-0" style="background: ${pend && p.l!=null ? 'var(--rev-del-bg)' : 'transparent'}; opacity: ${p.l==null ? 0.35 : 1};">
+                    <span class="w-8 shrink-0 text-right pr-2 select-none tabular-nums" style="color: var(--f-text-hint);">${p.lNo ?? ''}</span>
+                    <span class="px-2.5 whitespace-pre-wrap break-all flex-1">${hl(p.l, pend ? p.ls : null, '--rev-del-strong')}</span>
+                  </div>
+                  <div class="flex items-center justify-center px-1 py-0.5" style="border-left: 1px solid var(--f-border-subtle); border-right: 1px solid var(--f-border-subtle); font-family: 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Microsoft YaHei UI', system-ui, sans-serif;">
+                    ${pend ? `<button data-revert="${p.id}" title="用左侧基准还原右侧此块" class="px-2 py-0.5 rounded-md cursor-pointer inline-flex items-center gap-0.5 text-xs whitespace-nowrap" style="border: 1px solid var(--f-border-subtle); background: var(--f-bg-card); color: var(--f-text-secondary);">← 还原</button>` : ''}
+                  </div>
+                  <div class="flex min-w-0" style="background: ${pend && rText!=null ? 'var(--rev-add-bg)' : 'transparent'}; opacity: ${rText==null ? 0.35 : 1};">
+                    <span class="w-8 shrink-0 text-right pr-2 select-none tabular-nums" style="color: var(--f-text-hint);">${rej ? (p.lNo??'') : (p.rNo??'')}</span>
+                    <span class="px-2.5 whitespace-pre-wrap break-all flex-1">${hl(rText, pend && !rej ? p.rs : null, '--rev-add-strong')}</span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      const rows = [];
+      visible.forEach(p => {
+        const pend = p.id && state.statuses[p.id] === 'pending';
+        if (pend) {
+          if (p.l != null) rows.push({ l: p.lNo, r: '', s: '−', bg: 'var(--rev-del-bg)', t: hl(p.l, p.ls, '--rev-del-strong') });
+          if (p.r != null) rows.push({ l: '', r: p.rNo, s: '+', bg: 'var(--rev-add-bg)', t: hl(p.r, p.rs, '--rev-add-strong') });
+        } else {
+          const val = p.id && state.statuses[p.id] === 'rejected' ? p.l : p.r;
+          if (val != null) rows.push({ l: p.lNo ?? '', r: p.rNo ?? '', s: ' ', bg: 'transparent', t: esc(val || ' ') });
+        }
+      });
+
+      return `
+        <div class="max-w-3xl mx-auto rounded-xl overflow-hidden flux-mono leading-[1.8]" style="border: 1px solid var(--f-border-visible);">
+          ${rows.map(r => `
+            <div class="flex min-w-0" style="background: ${r.bg}; border-bottom: 1px solid var(--f-border-subtle);">
+              <span class="w-8 shrink-0 text-right pr-1.5 select-none tabular-nums" style="color: var(--f-text-hint);">${r.l}</span>
+              <span class="w-8 shrink-0 text-right pr-2 select-none tabular-nums" style="color: var(--f-text-hint);">${r.r}</span>
+              <span class="w-5 shrink-0 text-center font-medium select-none" style="color: var(--f-text-tertiary);">${r.s}</span>
+              <span class="pr-3 whitespace-pre-wrap break-all flex-1">${r.t}</span>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function render() {
+      const app = document.getElementById('flux-app');
+      app.setAttribute('data-flux-theme', state.theme);
+      document.getElementById('flux-sidebar').style.display = state.sidebarOpen ? '' : 'none';
+      document.getElementById('sidebar-dot').style.display = pending().length > 0 ? '' : 'none';
+      document.getElementById('file-menu-popover').classList.toggle('hidden', !state.fileMenuOpen);
+
+      document.querySelectorAll('.surface-btn').forEach(btn => {
+        const active = btn.dataset.surface === state.surface;
+        btn.style.background = active ? 'var(--f-bg-popover)' : 'transparent';
+        btn.style.color = active ? 'var(--f-text-primary)' : 'var(--f-text-secondary)';
+        btn.style.fontWeight = active ? '500' : '400';
+        btn.style.boxShadow = active ? '0 1px 2px rgba(0,0,0,0.08)' : 'none';
+      });
+
+      const track = document.getElementById('track-switch-track');
+      const thumb = document.getElementById('track-switch-thumb');
+      track.style.background = state.tracking ? 'var(--f-accent)' : 'var(--f-border-visible)';
+      thumb.style.transform = state.tracking ? 'translateX(13px)' : 'translateX(0)';
+
+      renderSubBar();
+
+      const stage = document.getElementById('stage');
+      if (state.surface === 'wysiwyg') stage.innerHTML = renderWysiwyg();
+      else if (state.surface === 'source') stage.innerHTML = renderSource();
+      else stage.innerHTML = renderCompare();
+
+      stage.querySelectorAll('[data-rev]').forEach(el => {
+        el.onclick = () => { state.activeId = el.dataset.rev; render(); };
+      });
+      stage.querySelectorAll('[data-revert]').forEach(el => {
+        el.onclick = () => decide(el.dataset.revert, 'rejected');
+      });
+
+      const list = pending();
+      document.getElementById('status-right').textContent = state.surface === 'compare'
+        ? `对比 · ${curBaselineLabel()}`
+        : (list.length ? `${list.length} 处修订 · Markdown` : 'Markdown');
+    }
+
+    document.getElementById('btn-file-menu').onclick = (e) => {
+      e.stopPropagation();
+      state.openMenu = null;
+      state.fileMenuOpen = !state.fileMenuOpen;
+      render();
+    };
+    document.getElementById('btn-export-pdf-demo').onclick = (e) => {
+      e.stopPropagation();
+      state.fileMenuOpen = false;
+      render();
+      const toast = document.getElementById('pdf-toast');
+      toast.classList.remove('hidden');
+      setTimeout(() => toast.classList.add('hidden'), 2400);
+    };
+    document.querySelectorAll('.surface-btn').forEach(b => {
+      b.onclick = () => { state.surface = b.dataset.surface; state.openMenu = null; state.fileMenuOpen = false; render(); };
+    });
+    document.getElementById('btn-track-switch').onclick = () => {
+      state.tracking = !state.tracking;
+      state.openMenu = null;
+      state.fileMenuOpen = false;
+      render();
+    };
+    document.getElementById('btn-toggle-sidebar').onclick = () => { state.sidebarOpen = !state.sidebarOpen; render(); };
+    document.getElementById('btn-flux-theme').onclick = () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; render(); };
+    document.getElementById('outer-theme-btn').onclick = () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; render(); };
+    document.getElementById('outer-reset-btn').onclick = reset;
+    document.querySelectorAll('[data-pick-compare]').forEach(b => {
+      b.onclick = () => { state.baseline = b.dataset.pickCompare; state.surface = 'compare'; state.openMenu = null; state.fileMenuOpen = false; render(); };
+    });
+    document.addEventListener('click', () => {
+      if (state.openMenu || state.fileMenuOpen) {
+        state.openMenu = null;
+        state.fileMenuOpen = false;
+        render();
+      }
+    });
+
+    reset();
+  </script>
+</body>
+</html>
