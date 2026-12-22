@@ -51,58 +51,95 @@ export function ChatContextBar({
 
   return (
     <div
-      className="chat-context-bar"
+      className="chat-context-bar-wrap"
       style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-        padding: '6px 10px',
+        padding: '8px 8px 0 8px',
         borderTop: '1px solid var(--border-subtle)',
-        background: 'var(--bg-primary)',
-        fontFamily: 'var(--font-ui)',
-        fontSize: 11,
-        color: 'var(--text-hint)',
+        background: 'transparent',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <div
-          style={{
-            flex: 1,
-            height: 4,
-            borderRadius: 2,
-            background: 'var(--border-subtle)',
-            overflow: 'hidden',
-          }}
-        >
+      <div
+        className="chat-context-bar"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 5,
+          padding: '7px 10px',
+          borderRadius: 10,
+          border: '1px solid var(--border-subtle)',
+          background: 'var(--bg-card)',
+          fontFamily: 'var(--font-ui)',
+          fontSize: 12,
+          color: 'var(--text-tertiary)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <div
             style={{
-              width: `${pct}%`,
-              height: '100%',
-              background: barColor,
-              transition: 'width 0.2s ease',
+              flex: 1,
+              height: 4,
+              borderRadius: 999,
+              background: 'var(--border-subtle)',
+              overflow: 'hidden',
             }}
-          />
+          >
+            <div
+              style={{
+                width: `${pct}%`,
+                height: '100%',
+                borderRadius: 999,
+                background: barColor,
+                transition: 'width 0.2s ease',
+              }}
+            />
+          </div>
+          <span
+            style={{
+              whiteSpace: 'nowrap',
+              fontVariantNumeric: 'tabular-nums',
+              color: level === 'ok' ? undefined : barColor,
+            }}
+          >
+            约 {kb} / {capKb} KB（≈{estimate.tokenEstimate.toLocaleString()} tokens）
+          </span>
         </div>
-        <span style={{ whiteSpace: 'nowrap', color: level === 'ok' ? undefined : barColor }}>
-          约 {kb} / {capKb} KB（≈{estimate.tokenEstimate.toLocaleString()} tokens）
-        </span>
+        {isAutoCompressing ? (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'flex-end',
+              fontSize: 11.5,
+              color: 'var(--warning, #d4a017)',
+            }}
+          >
+            正在压缩上下文，暂不可发送…
+          </div>
+        ) : !isRunning ? (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              fontSize: 11.5,
+              color: 'var(--text-hint)',
+            }}
+          >
+            <span>{level === 'ok' ? '上下文用量正常' : level === 'warn' ? '上下文接近上限' : '上下文已超出上限'}</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--text-tertiary)' }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  background: 'var(--success)',
+                }}
+              />
+              自动压缩已启用
+            </span>
+          </div>
+        ) : null}
       </div>
-      {isAutoCompressing && (
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'flex-end',
-            color: 'var(--warning, #d4a017)',
-          }}
-        >
-          正在压缩上下文，暂不可发送…
-        </div>
-      )}
-      {!isAutoCompressing && !isRunning && (
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          自动压缩已启用
-        </div>
-      )}
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { useEditorStore, inferMode, normalizeDocumentPath } from './editorStore'
 import { useChatStore } from './chatStore'
+import { useLayoutStore } from './layoutStore'
 import { useSessionContextStore } from './sessionContextStore'
 import type {
   LogIndexTaskEvent,
@@ -668,6 +669,9 @@ export const useFileStore = create<FileState>((set, get) => ({
         workspaceRoot,
         workspaceFiles: files ?? [],
       })
+      if (!initialize) {
+        useLayoutStore.getState().setSidebarVisibleSession(true)
+      }
       reportWorkspaceChanged(workspaceRoot)
       await beginWorkspaceWatch(workspaceRoot, get)
       await get().startWorkspaceScan(workspaceRoot)

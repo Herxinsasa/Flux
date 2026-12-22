@@ -46,17 +46,21 @@ import {
   saveMarkdownImages,
 } from '../../utils/imageAttachment'
 import { editorScrollRatio, editorScrollTopForRatio } from '../../utils/editorScrollPosition'
+import { CompareView } from './CompareView'
+import { useDocumentCompare } from '../../hooks/useDocumentCompare'
 
 /* ── Main editor pane ────────────────────────────────────────────── */
 
 export interface EditorPaneProps {
   /** 在 Markdown 单栏内嵌编辑器时隐藏顶部文件名条，避免与外层工具栏重复 */
   hideFileBar?: boolean
+  /** 保活隐藏时置为 false，避免与可见视图抢占快捷键/命令 */
+  active?: boolean
   /** 暴露底层 CodeMirror 实例，供外部监听真实滚动容器 */
   onEditorViewChange?: (view: EditorView | null) => void
 }
 
-export function EditorPane({ hideFileBar = false, onEditorViewChange }: EditorPaneProps) {
+export function EditorPane({ hideFileBar = false, active = true, onEditorViewChange }: EditorPaneProps) {
   const { extensions, handleChange: commitContent } = useEditor()
   const editorExtensions = useMemo(() => [...extensions, reviewDecorationField, revisionDecorationField], [extensions])
   const controlledContent = useEditorStore((s) => (s.mode === 'markdown' ? null : s.content))
@@ -78,6 +82,8 @@ export function EditorPane({ hideFileBar = false, onEditorViewChange }: EditorPa
     return f?.name ?? null
   })
   const currentFile = useFileStore((s) => s.currentFile)
+  const compare = useDocumentCompare({ currentFile, allowSnapshot: false })
+  const showCompareView = !hideFileBar && mode !== 'markdown' && compare.compareMode
   const reviewPanelOpen = useReviewStore((s) => s.panelOpen)
   const reviewDocument = useReviewStore((s) =>
     currentFile ? s.documents[normalizeDocumentPath(currentFile)] : undefined,
@@ -221,28 +227,33 @@ export function EditorPane({ hideFileBar = false, onEditorViewChange }: EditorPa
     [editorView],
   )
 
+  const isActiveSurface = active && !showCompareView
+
   // Watch cursorLine store changes (triggered by chat link clicks)
   useEffect(() => {
+    if (!isActiveSurface) return
     if (cursorLine > 0 && cursorLine !== lastJumpedLineRef.current) {
       handleLineJump(cursorLine)
     }
-  }, [cursorLine, handleLineJump])
+  }, [isActiveSurface, cursorLine, handleLineJump])
 
   // Markdown 大纲点击 → 跳转到对应源码行
   useEffect(() => {
+    if (!isActiveSurface) return
     if (jumpOutlineTick === 0) return
     if (jumpOutlineLine > 0) {
       handleLineJump(jumpOutlineLine)
     }
-  }, [jumpOutlineTick, jumpOutlineLine, handleLineJump])
+  }, [isActiveSurface, jumpOutlineTick, jumpOutlineLine, handleLineJump])
 
   // AI 写入确认后：高亮新增/改动文本范围
   useEffect(() => {
+    if (!isActiveSurface) return
     if (changeHighlightTick === 0) return
     if (changeHighlightStartLine > 0 && changeHighlightEndLine > 0) {
       highlightLineRange(changeHighlightStartLine, changeHighlightEndLine)
     }
-  }, [changeHighlightTick, changeHighlightStartLine, changeHighlightEndLine, highlightLineRange])
+  }, [isActiveSurface, changeHighlightTick, changeHighlightStartLine, changeHighlightEndLine, highlightLineRange])
 
   /* ── Quote selection action (shared by context menu trigger) ── */
 
@@ -348,9 +359,9 @@ export function EditorPane({ hideFileBar = false, onEditorViewChange }: EditorPa
   }, [currentFile])
 
   useEffect(() => {
-    if (mode !== 'markdown' || isReadOnly) return
+    if (!isActiveSurface || mode !== 'markdown' || isReadOnly) return
     return listenForMarkdownCommands(runMarkdownCommand)
-  }, [isReadOnly, mode, runMarkdownCommand])
+  }, [isActiveSurface, isReadOnly, mode, runMarkdownCommand])
 
   const scheduleReviewReanchor = useCallback(() => {
     if (!currentFile || !reviewDocument?.sidecar.comments.length) return
@@ -435,8 +446,49 @@ export function EditorPane({ hideFileBar = false, onEditorViewChange }: EditorPa
     [mode, editorView],
   )
 
+  useEffect(() => {
+    if (!isActiveSurface) {
+      setShowSearch(false)
+      return
+    }
+    if (!editorView) return
+    if (mode === 'markdown') {
+      const state = useEditorStore.getState()
+      const next = state.content
+      clearPendingDraft()
+      dirtyMarkedRef.current = state.isDirty
+      markdownValueRef.current = next
+      if (editorView.state.doc.toString() !== next) {
+        hydratingRef.current = true
+        editorView.dispatch({ changes: { from: 0, to: editorView.state.doc.length, insert: next } })
+        hydratingRef.current = false
+      }
+      const session = state.activeDocumentPath
+        ? state.documentSessions[state.activeDocumentPath]
+        : undefined
+      if (session) {
+        restoringScrollRef.current = true
+        editorView.requestMeasure({
+          read: (view) =>
+            session.scrollRatio != null
+              ? editorScrollTopForRatio(view.scrollDOM, session.scrollRatio)
+              : session.scrollTop,
+          write: (scrollTop, view) => {
+            view.scrollDOM.scrollTop = scrollTop
+            window.requestAnimationFrame(() => {
+              restoringScrollRef.current = false
+            })
+          },
+        })
+        return
+      }
+    }
+    editorView.requestMeasure()
+  }, [clearPendingDraft, editorView, isActiveSurface, mode])
+
   // Ctrl+F / Ctrl+Plus / Ctrl+Minus / Ctrl+0 快捷键
   useEffect(() => {
+    if (!isActiveSurface) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
         e.preventDefault()
@@ -447,7 +499,7 @@ export function EditorPane({ hideFileBar = false, onEditorViewChange }: EditorPa
         e.preventDefault()
         const next =
           zoomAction === 'reset'
-          ? DEFAULT_FONT_SIZE
+            ? DEFAULT_FONT_SIZE
             : Math.min(
                 MAX_FONT_SIZE,
                 Math.max(MIN_FONT_SIZE, fontSize + (zoomAction === 'in' ? 1 : -1)),
@@ -460,12 +512,19 @@ export function EditorPane({ hideFileBar = false, onEditorViewChange }: EditorPa
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [showSearch, fontSize, mode, setReadingPreferences])
+  }, [isActiveSurface, showSearch, fontSize, mode, setReadingPreferences])
 
   // onCreateEditor gives us the view immediately
   const handleCreateEditor = useCallback(
     (view: EditorView) => {
       setEditorView(view)
+      const state = useEditorStore.getState()
+      const activeSession = state.activeDocumentPath
+        ? state.documentSessions[state.activeDocumentPath]
+        : undefined
+      if (!activeSession?.selection) {
+        window.getSelection?.()?.removeAllRanges()
+      }
       if (mode === 'markdown') {
         const next = useEditorStore.getState().content
         clearPendingDraft()
@@ -545,6 +604,7 @@ export function EditorPane({ hideFileBar = false, onEditorViewChange }: EditorPa
 
   /* 菜单栏：查找 / 全选 */
   useEffect(() => {
+    if (!isActiveSurface) return
     const action = useEditorStore.getState().menuAction
     if (!action) return
     if (!editorView) {
@@ -555,10 +615,11 @@ export function EditorPane({ hideFileBar = false, onEditorViewChange }: EditorPa
       selectAll(editorView)
     }
     useEditorStore.getState().clearMenuAction()
-  }, [menuUiTick, editorView])
+  }, [isActiveSurface, menuUiTick, editorView])
 
   /* 菜单栏与右键菜单共享同一 Markdown 命令。 */
   useEffect(() => {
+    if (!isActiveSurface) return
     const command = useEditorStore.getState().markdownCommand
     if (!command) return
     if (mode !== 'markdown') {
@@ -568,7 +629,7 @@ export function EditorPane({ hideFileBar = false, onEditorViewChange }: EditorPa
     if (!editorView) return
     runMarkdownCommand(command)
     useEditorStore.getState().clearMarkdownCommand()
-  }, [markdownCommandTick, editorView, mode, runMarkdownCommand])
+  }, [isActiveSurface, markdownCommandTick, editorView, mode, runMarkdownCommand])
 
   // Sync selection highlight to editor store
   useSelectionHighlight(editorView)
@@ -748,55 +809,68 @@ export function EditorPane({ hideFileBar = false, onEditorViewChange }: EditorPa
         overflow: 'hidden',
         background: 'var(--bg-viewer)',
         position: 'relative',
-        fontSize: `${mode === 'markdown' ? fontSize : fontSize + 3}px`,
+        fontSize: `${mode === 'markdown' ? Math.max(8, readingPreferences.bodyFontSize - 1) : fontSize}px`,
         fontFamily: 'var(--font-editor)',
       }}
     >
-      {/* File title bar — matches Pencil pattern */}
-      {/* Log Toolbar — prototypes.pen padding 12×8, active tab card r=6, name mono 12 accent */}
-      {currentFileName && !hideFileBar && (
+      {/* Editor mode bar — filename is already shown in bottom StatusBar */}
+      {currentFileName && !hideFileBar && mode !== 'markdown' && (
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: 8,
-            padding: '12px 8px',
+            gap: 10,
+            padding: '8px 12px',
+            borderBottom: '1px solid var(--border-subtle)',
+            background: 'var(--bg-viewer)',
             flexShrink: 0,
+            flexWrap: 'wrap',
           }}
         >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '8px 6px',
-              borderRadius: 'var(--radius-sm)',
-              background: 'var(--bg-card)',
-            }}
-          >
-            <span
-              style={{
-                fontFamily: 'var(--font-ui)',
-                fontSize: 14,
-                color: 'var(--accent)',
-                fontWeight: 400,
-              }}
+          <div className="flux-segmented-pill">
+            <button
+              type="button"
+              className={`flux-segmented-btn ${!compare.compareMode ? 'is-active' : ''}`}
+              onClick={() => compare.setCompareMode(false)}
             >
-              {currentFileName}
-              {isDirty ? ' *' : ''}
-            </span>
+              编辑
+            </button>
+            <button
+              type="button"
+              className={`flux-segmented-btn ${compare.compareMode ? 'is-active' : ''}`}
+              onClick={() => compare.setCompareMode(true)}
+            >
+              对比
+            </button>
           </div>
         </div>
       )}
 
-      {/* CodeMirror editor with custom search panel */}
+      {/* Keep CodeMirror mounted while CompareView is active for instant switching */}
+      {showCompareView && (
+        <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+          <CompareView
+            baseline={compare.resolvedCompareBaseline}
+            currentContent={compare.content}
+            diffLayout={compare.diffLayout}
+            onlyChanges={compare.onlyChanges}
+            showSnapshotOption={false}
+            readOnly={isReadOnly}
+            onSelectBaselineKind={compare.handleSelectCompareBaselineKind}
+            onChangeLayout={compare.setDiffLayout}
+            onToggleOnlyChanges={compare.toggleOnlyChanges}
+            onRevertHunk={compare.handleRevertFromCompare}
+            onApplyToBaseline={compare.handleApplyToBaseline}
+          />
+        </div>
+      )}
       <div
         style={{
           flex: 1,
           minHeight: 0,
           overflow: 'hidden',
           position: 'relative',
-          display: 'flex',
+          display: showCompareView ? 'none' : 'flex',
           flexDirection: 'column',
         }}
         onContextMenu={handleEditorContextMenu}
@@ -881,7 +955,7 @@ export function EditorPane({ hideFileBar = false, onEditorViewChange }: EditorPa
           style={{ color: 'var(--text-hint)', fontSize: '11px' }}
           title="Ctrl+Plus 放大，Ctrl+Minus 缩小，Ctrl+0 重置"
         >
-          字体 {mode === 'markdown' ? fontSize : fontSize + 3}px
+          字体 {mode === 'markdown' ? Math.max(8, readingPreferences.bodyFontSize - 1) : fontSize}px
         </span>
       </div>
 

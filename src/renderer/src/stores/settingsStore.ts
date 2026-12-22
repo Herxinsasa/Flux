@@ -31,10 +31,10 @@ export interface Provider {
 }
 
 export const DEFAULT_READING_PREFERENCES: ReadingPreferences = {
-  uiFontFamily: 'MiSans',
-  editorFontFamily: 'MiSans',
-  monoFontFamily: 'Cascadia Mono',
-  bodyFontSize: 16,
+  uiFontFamily: 'Inter',
+  editorFontFamily: 'Inter',
+  monoFontFamily: 'Geist Mono',
+  bodyFontSize: 15,
   codeFontSize: 14,
 }
 
@@ -44,9 +44,9 @@ export const READING_CODE_FONT_SIZE_MIN = 6
 export const READING_CODE_FONT_SIZE_MAX = 36
 
 const FONT_FALLBACKS = {
-  ui: "'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Inter', 'Segoe UI', system-ui, sans-serif",
-  editor: "'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Inter', 'Segoe UI', system-ui, sans-serif",
-  mono: "'Maple Mono', 'JetBrains Mono', 'SF Mono', 'Cascadia Code', 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Microsoft YaHei UI', Consolas, monospace",
+  ui: "'HarmonyOS Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Segoe UI', system-ui, sans-serif",
+  editor: "'HarmonyOS Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Segoe UI', system-ui, sans-serif",
+  mono: "'Geist Mono', 'HarmonyOS Sans SC', 'JetBrains Mono', 'SF Mono', 'PingFang SC', 'Microsoft YaHei UI', Consolas, monospace",
 }
 
 function safeFontFamily(value: unknown, fallback: string): string {
@@ -84,19 +84,41 @@ export function normalizeReadingPreferences(value: Partial<ReadingPreferences> |
   }
 }
 
-/** 加载持久化旧值时迁移一次：旧默认 14 → 新默认 16，避免缩放百分比显示 88%；用户已主动缩放的值不动 */
+/** 加载持久化旧值时迁移一次：旧默认 14 → 新默认 15，避免缩放百分比偏移；用户已主动缩放的值不动 */
 export function migrateLegacyReadingPreferences(value: ReadingPreferences): ReadingPreferences {
   if (DEFAULT_READING_PREFERENCES.bodyFontSize === LEGACY_BODY_FONT_SIZE) return value
   if (value.bodyFontSize !== LEGACY_BODY_FONT_SIZE) return value
   return { ...value, bodyFontSize: DEFAULT_READING_PREFERENCES.bodyFontSize }
 }
 
+const GENERIC_FONT_FAMILIES = new Set([
+  'serif',
+  'sans-serif',
+  'monospace',
+  'cursive',
+  'fantasy',
+  'system-ui',
+  'ui-serif',
+  'ui-sans-serif',
+  'ui-monospace',
+  'ui-rounded',
+])
+
+function formatFontFamilyToken(font: string): string {
+  const trimmed = font.trim()
+  if (!trimmed) return trimmed
+  if (trimmed.includes(',') || /^['"].*['"]$/.test(trimmed)) return trimmed
+  if (GENERIC_FONT_FAMILIES.has(trimmed.toLowerCase())) return trimmed
+  return /\s/.test(trimmed) ? `'${trimmed.replace(/'/g, "\\'")}'` : trimmed
+}
+
 export function applyReadingPreferences(preferences: ReadingPreferences): void {
   if (typeof document === 'undefined') return
   const root = document.documentElement
-  root.style.setProperty('--font-ui', `${preferences.uiFontFamily}, ${FONT_FALLBACKS.ui}`)
-  root.style.setProperty('--font-editor', `${preferences.editorFontFamily}, ${FONT_FALLBACKS.editor}`)
-  root.style.setProperty('--font-mono', `${preferences.monoFontFamily}, ${FONT_FALLBACKS.mono}`)
+  root.style.setProperty('--font-ui', `${formatFontFamilyToken(preferences.uiFontFamily)}, ${FONT_FALLBACKS.ui}`)
+  root.style.setProperty('--font-editor', `${formatFontFamilyToken(preferences.editorFontFamily)}, ${FONT_FALLBACKS.editor}`)
+  root.style.setProperty('--font-mono', `${formatFontFamilyToken(preferences.monoFontFamily)}, ${FONT_FALLBACKS.mono}`)
+  root.style.setProperty('--font-body-size', `${preferences.bodyFontSize}px`)
   root.style.setProperty('--font-code-size', `${preferences.codeFontSize}px`)
 }
 

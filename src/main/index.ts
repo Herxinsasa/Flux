@@ -12,6 +12,8 @@ import { extractOpenFilePath } from '../shared/launch-file'
 import { WindowCoordinator } from './window-coordinator'
 import { CloseCoordinator } from './close-coordinator'
 
+const mainStartMs = Date.now()
+let firstWindowLogged = false
 const pendingOpenFiles: Array<string | null> = []
 let isReady = false
 let isFlushing = false
@@ -73,6 +75,7 @@ registerLocalFileProtocol()
 enqueueOpenFile(process.argv)
 
 function createWindow(workspaceRoot: string | null): BrowserWindow {
+  const windowCreateMs = Date.now()
   const theme = store.get('theme') === 'light' ? 'light' : 'dark'
   const backgroundColor = theme === 'light' ? '#f2f2f7' : '#1c1c1e'
 
@@ -124,6 +127,13 @@ function createWindow(workspaceRoot: string | null): BrowserWindow {
   })
 
   mainWindow.once('ready-to-show', () => {
+    const sinceCreate = Date.now() - windowCreateMs
+    if (!firstWindowLogged) {
+      firstWindowLogged = true
+      log.info(`[startup] first window ready-to-show in ${sinceCreate}ms (since main ${Date.now() - mainStartMs}ms)`)
+    } else {
+      log.info(`[startup] window ready-to-show in ${sinceCreate}ms`)
+    }
     setImmediate(() => SkillManager.getInstance().init())
   })
 
@@ -150,7 +160,7 @@ function createWindow(workspaceRoot: string | null): BrowserWindow {
 app.whenReady().then(() => {
   if (!hasSingleInstanceLock) return
 
-  log.info('App ready')
+  log.info(`[startup] app ready in ${Date.now() - mainStartMs}ms`)
 
   // Windows / Linux：去掉系统菜单栏（File / Edit / …），避免与自定义标题区重复叠层。
   // macOS 保留默认菜单（复制粘贴、窗口菜单依赖菜单栏）。

@@ -288,6 +288,24 @@ export function applyAcceptHunk(baseline: string, hunk: DiffHunk): string {
   return nextLines.join('\n')
 }
 
+/**
+ * Apply a single hunk from `current` onto `baseline` while preserving CRLF when present.
+ * Used for Compare mode "→ 写入右侧" when comparing against a real local file.
+ */
+export function applyHunkToBaseline(baseline: string, hunk: DiffHunk): string {
+  const usesCrlf = baseline.includes('\r\n')
+  const lines = splitNormalizedLines(baseline)
+  const insertPos = hunk.kind === 'add' ? hunk.oldStart : hunk.oldStart - 1
+  const deleteCount = hunk.kind === 'add' ? 0 : hunk.oldLines.length
+  const clampedPos = Math.max(0, Math.min(lines.length, insertPos))
+  const nextLines = [
+    ...lines.slice(0, clampedPos),
+    ...hunk.newLines,
+    ...lines.slice(clampedPos + deleteCount),
+  ]
+  return nextLines.join(usesCrlf ? '\r\n' : '\n')
+}
+
 export function isDiffTooLarge(baseline: string, current: string): boolean {
   const aCount = splitNormalizedLines(baseline).length
   const bCount = splitNormalizedLines(current).length

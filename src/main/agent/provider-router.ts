@@ -248,6 +248,14 @@ class AnthropicProvider implements ProviderClient {
 
   async *chat(params: ChatParams): AsyncGenerator<StreamEvent> {
     this.abortController = new AbortController()
+    const onExternalAbort = () => this.abortController?.abort()
+    if (params.onCancel) {
+      if (params.onCancel.aborted) {
+        this.abortController.abort()
+      } else {
+        params.onCancel.addEventListener('abort', onExternalAbort, { once: true })
+      }
+    }
 
     try {
       const stream = this.client.messages.stream({
@@ -320,6 +328,8 @@ class AnthropicProvider implements ProviderClient {
         log.error('Anthropic stream error', err)
         yield { type: 'error', message }
       }
+    } finally {
+      params.onCancel?.removeEventListener('abort', onExternalAbort)
     }
   }
 }
@@ -344,6 +354,14 @@ class OpenAIProvider implements ProviderClient {
 
   async *chat(params: ChatParams): AsyncGenerator<StreamEvent> {
     this.abortController = new AbortController()
+    const onExternalAbort = () => this.abortController?.abort()
+    if (params.onCancel) {
+      if (params.onCancel.aborted) {
+        this.abortController.abort()
+      } else {
+        params.onCancel.addEventListener('abort', onExternalAbort, { once: true })
+      }
+    }
 
     try {
       const stream = await this.client.chat.completions.create(
@@ -421,6 +439,8 @@ class OpenAIProvider implements ProviderClient {
         log.error('OpenAI stream error', err)
         yield { type: 'error', message }
       }
+    } finally {
+      params.onCancel?.removeEventListener('abort', onExternalAbort)
     }
   }
 }

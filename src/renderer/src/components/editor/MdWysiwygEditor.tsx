@@ -88,7 +88,7 @@ import {
   preserveTrailingMarkdownHardBreak,
   registerWysiwygLineBreakStringify,
 } from './wysiwygLineBreaks'
-import { isTableCellSelection, placeTableCaretFromPointer } from './wysiwygTableInteractions'
+import { placeTableCaretFromPointer } from './wysiwygTableInteractions'
 import { createWysiwygImageView, type WysiwygImagePickRequest } from './wysiwygImageView'
 import { isSupportedImageFile, saveMarkdownImages } from '../../utils/imageAttachment'
 import {
@@ -117,6 +117,7 @@ interface MdWysiwygEditorProps {
     occurrence: number
     requestId: number
   } | null
+  active?: boolean
 }
 
 interface WysiwygSurfaceState {
@@ -128,7 +129,7 @@ const wysiwygSurfaceStates = new Map<string, WysiwygSurfaceState>()
 
 const strictGfm = gfm.filter((plugin) => plugin !== strikethroughInputRule)
 const strictStrikethroughInputRule = $inputRule((ctx) =>
-  markRule(/(?<!~)(~~)(?![~\s])(.+?\S)\1(?!~)$/, strikethroughSchema.type(ctx)),
+  markRule(/(?<!~)(~~)(?![~\s])((?:.+?\S)|[^\s~])\1(?!~)$/, strikethroughSchema.type(ctx)),
 )
 
 function getEditorScrollContainer(root: HTMLElement | null): HTMLElement | null {
@@ -185,12 +186,14 @@ function MdWysiwygEditorInner({
   contentZoom = 1,
   codeFontSize = DEFAULT_READING_PREFERENCES.codeFontSize,
   outlineTarget,
+  active = true,
 }: MdWysiwygEditorProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
   const pendingImagePositionRef = useRef<number | null>(null)
   const isReadOnlyRef = useRef(false)
   const editorRef = useRef<MilkdownEditor | null>(null)
+  const syncExternalMarkdownRef = useRef<(() => void) | null>(null)
   const lifecycleQueueRef = useRef<Promise<void>>(Promise.resolve())
   /** 已创建完成的 editorView；editor 在 create 前/销毁后不可用，统一走此引用避免 .doc 崩溃 */
   const viewRef = useRef<EditorView | null>(null)
@@ -233,6 +236,7 @@ function MdWysiwygEditorInner({
     top: number
     rows: number
     columns: number
+    canDeleteRow: boolean
   } | null>(null)
   const [tableSizeOpen, setTableSizeOpen] = useState(false)
   const [viewReady, setViewReady] = useState(false)
@@ -288,8 +292,12 @@ function MdWysiwygEditorInner({
     setLinkError('')
   }, [fileKey])
 
-  // Ctrl+F 打开搜索（编辑区域）
+  // Ctrl+F 打开搜索（仅当前激活表面响应）
   useEffect(() => {
+    if (!active) {
+      setSearchOpen(false)
+      return
+    }
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
         e.preventDefault()
@@ -298,7 +306,27 @@ function MdWysiwygEditorInner({
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [])
+  }, [active])
+
+  // 切回预览态时先同步外部正文改动（源码编辑/对比还原），再恢复滚动位置
+  useEffect(() => {
+    if (!active) return
+    syncExternalMarkdownRef.current?.()
+    const scrollContainer = rootRef.current?.closest('.flux-scroll') as HTMLElement | null
+    if (!scrollContainer) return
+    const state = useEditorStore.getState()
+    const saved = state.activeDocumentPath
+      ? state.documentSessions[state.activeDocumentPath]
+      : undefined
+    if (!saved) return
+    const frame = window.requestAnimationFrame(() => {
+      scrollContainer.scrollTop =
+        saved.scrollRatio != null
+          ? editorScrollTopForRatio(scrollContainer, saved.scrollRatio)
+          : saved.scrollTop
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [active])
 
   useEffect(() => {
     onCommitRef.current = onMarkdownCommit
@@ -439,6 +467,9 @@ function MdWysiwygEditorInner({
         } catch {
           view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(1))))
         }
+      } else {
+        // 首次打开文档时清空残留的浏览器原生选区（避免双击打开时误全选文档内容）
+        window.getSelection?.()?.removeAllRanges()
       }
       let attempts = 0
       let previousScrollMaximum = -1
@@ -620,12 +651,23 @@ function MdWysiwygEditorInner({
           root.addEventListener('pointerdown', placeTableCaret, true)
           scrollContainer?.addEventListener('scroll', scheduleSurfaceStateSave, { passive: true })
         }
-        unsubscribeStore = useEditorStore.subscribe((state, previousState) => {
-          if (state.editorHydrationEpoch === previousState.editorHydrationEpoch) return
-          const hydratedMarkdown = normalizeWysiwygMarkdown(state.content)
+        const syncLatestFromStore = () => {
+          if (disposed) return
+          const hydratedMarkdown = normalizeWysiwygMarkdown(useEditorStore.getState().content)
           if (hydratedMarkdown === lastMarkdown) return
           lastMarkdown = hydratedMarkdown
-          editor.action(replaceAll(hydratedMarkdown, true))
+          hydratingMarkdown = true
+          try {
+            editor.action(replaceAll(hydratedMarkdown, true))
+            if (viewRef.current) restoreTrailingHardBreak(viewRef.current, hydratedMarkdown)
+          } finally {
+            hydratingMarkdown = false
+          }
+        }
+        syncExternalMarkdownRef.current = syncLatestFromStore
+        unsubscribeStore = useEditorStore.subscribe((state, previousState) => {
+          if (state.editorHydrationEpoch === previousState.editorHydrationEpoch) return
+          syncLatestFromStore()
         })
         // 批注高亮：批注列表变化时刷新装饰
         let decorationComments: ReviewComment[] = []
@@ -680,6 +722,7 @@ function MdWysiwygEditorInner({
       root.removeEventListener('pointerdown', placeTableCaret, true)
       scrollContainer?.removeEventListener('scroll', scheduleSurfaceStateSave)
       disposed = true
+      syncExternalMarkdownRef.current = null
       unsubscribeStore?.()
       unsubscribeReviewRef.current?.()
       unsubscribeReviewRef.current = undefined
@@ -704,20 +747,19 @@ function MdWysiwygEditorInner({
     refreshMermaidCodeBlockViews(theme === 'dark' ? 'dark' : 'default')
   }, [theme, viewReady])
 
-  useEffect(
-    () =>
-      listenForMarkdownCommands((command) => {
-        const editor = editorRef.current
-        if (!editor || isReadOnly) return
-        if (command === 'insert-link') {
-          openLinkDialog()
-          return
-        }
-        userEditRef.current = true
-        runWysiwygMarkdownCommand(editor, command)
-      }),
-    [isReadOnly, openLinkDialog],
-  )
+  useEffect(() => {
+    if (!active) return
+    return listenForMarkdownCommands((command) => {
+      const editor = editorRef.current
+      if (!editor || isReadOnly) return
+      if (command === 'insert-link') {
+        openLinkDialog()
+        return
+      }
+      userEditRef.current = true
+      runWysiwygMarkdownCommand(editor, command)
+    })
+  }, [active, isReadOnly, openLinkDialog])
 
   const refreshTableTools = useCallback(() => {
     const root = rootRef.current
@@ -741,13 +783,24 @@ function MdWysiwygEditorInner({
     const tableDom = view.nodeDOM($from.before(tableDepth)) as HTMLElement | null
     const block = tableDom?.closest<HTMLElement>('.milkdown-table-block') ?? tableDom
     if (!block) return
-    const rootRect = root.getBoundingClientRect()
+    const positioningHost = root.parentElement ?? root
+    const hostRect = positioningHost.getBoundingClientRect()
     const tableRect = block.getBoundingClientRect()
+    let canDeleteRow = false
+    try {
+      const rect = selectedRect(view.state)
+      const selectedRowCount = rect.bottom - rect.top
+      // Milkdown 表格 schema 要求保留表头行（row 0）且至少保留 1 行数据行
+      canDeleteRow = tableNode.childCount > 2 && rect.top > 0 && selectedRowCount < tableNode.childCount - 1
+    } catch {
+      canDeleteRow = false
+    }
     setTableTools({
-      left: Math.max(4, tableRect.left - rootRect.left),
-      top: Math.max(4, tableRect.top - rootRect.top),
+      left: Math.max(4, tableRect.left - hostRect.left),
+      top: Math.max(4, tableRect.top - hostRect.top),
       rows: tableNode.childCount,
       columns: tableNode.firstChild?.childCount ?? 0,
+      canDeleteRow,
     })
   }, [])
 
@@ -770,19 +823,41 @@ function MdWysiwygEditorInner({
       else if (command === 'left' || command === 'center' || command === 'right') {
         const view = viewRef.current
         if (!view) return
-        if (!isTableCellSelection(view.state.selection)) {
-          const columnIndex = selectedRect(view.state).left
+        const originPos = view.state.selection.from
+        let rect: ReturnType<typeof selectedRect>
+        try {
+          rect = selectedRect(view.state)
+        } catch {
+          return
+        }
+        // 对齐需同步更新表头列对齐属性，避免被 keepTableAlignPlugin 按表头覆写回弹
+        for (let col = rect.left; col < rect.right; col += 1) {
           editor.action(
             callCommand(selectColCommand.key, {
-              index: columnIndex,
-              pos: view.state.selection.from,
+              index: col,
+              pos: originPos,
             }),
           )
+          editor.action(callCommand(setAlignCommand.key, command))
         }
-        editor.action(callCommand(setAlignCommand.key, command))
+        try {
+          const clamped = Math.min(Math.max(1, originPos), view.state.doc.content.size)
+          view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(clamped))))
+        } catch {
+          /* ignore */
+        }
       } else {
         const view = viewRef.current
         if (!view) return
+        if (command === 'remove-row') {
+          try {
+            const rect = selectedRect(view.state)
+            const tableNode = rect.table
+            if (rect.top === 0 || rect.bottom - rect.top >= tableNode.childCount - 1) return
+          } catch {
+            return
+          }
+        }
         const proseCommand = command === 'remove-row' ? deleteRow : deleteColumn
         proseCommand(view.state, view.dispatch)
       }
@@ -880,7 +955,7 @@ function MdWysiwygEditorInner({
   // 用 ref 记录已处理的 tick，避免 reviewDocument.comments 变化（编辑 reanchor）时 effect 重跑导致误跳。
   const lastLocateTickRef = useRef(0)
   useEffect(() => {
-    if (!viewReady || locateTick === 0 || locateTick === lastLocateTickRef.current) return
+    if (!active || !viewReady || locateTick === 0 || locateTick === lastLocateTickRef.current) return
     lastLocateTickRef.current = locateTick
     const activeCommentId = useReviewStore.getState().activeCommentId
     if (!activeCommentId) return
@@ -906,6 +981,7 @@ function MdWysiwygEditorInner({
   }, [locateTick, viewReady, reviewDocument?.sidecar.comments])
 
   useEffect(() => {
+    if (!active) return
     const command = useEditorStore.getState().markdownCommand
     const editor = editorRef.current
     if (!command || !editor) return
@@ -915,7 +991,7 @@ function MdWysiwygEditorInner({
       runWysiwygMarkdownCommand(editor, command)
     }
     useEditorStore.getState().clearMarkdownCommand()
-  }, [markdownCommandTick, openLinkDialog])
+  }, [active, markdownCommandTick, openLinkDialog])
 
   const handleContextMenu = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
     const editor = editorRef.current
@@ -1023,7 +1099,6 @@ function MdWysiwygEditorInner({
   return (
     <div
       className={`flux-milkdown-editor ${theme === 'dark' ? 'dark' : 'light'}`}
-      data-zoom-below-one={contentZoom < 1 ? 'true' : undefined}
       onContextMenu={handleContextMenu}
       onClick={refreshTableTools}
       onKeyUp={refreshTableTools}
@@ -1069,12 +1144,10 @@ function MdWysiwygEditorInner({
         className="flux-milkdown-root"
         style={
           {
-            width: `${100 / contentZoom}%`,
-            alignSelf: 'center',
-            zoom: contentZoom,
-            fontSize: `${DEFAULT_READING_PREFERENCES.bodyFontSize}px`,
+            width: '100%',
+            fontSize: `${Math.round(DEFAULT_READING_PREFERENCES.bodyFontSize * contentZoom)}px`,
             '--content-zoom': `${contentZoom}`,
-            '--font-code-size': `${codeFontSize / contentZoom}px`,
+            '--font-code-size': `${codeFontSize}px`,
           } as CSSProperties
         }
       />
@@ -1110,7 +1183,7 @@ function MdWysiwygEditorInner({
                 <button
                   type="button"
                   title="减少一行"
-                  disabled={tableTools.rows <= 2}
+                  disabled={!tableTools.canDeleteRow}
                   onClick={() => runTableCommand('remove-row')}
                 >
                   <Minus size={14} />

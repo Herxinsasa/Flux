@@ -16,17 +16,22 @@ function shouldRewriteImageSrc(src: string): boolean {
 }
 
 function rewriteHtmlImgSources(html: string, env: MarkdownRenderEnv): string {
-  if (!env.baseFilePath || !env.toLocalMediaUrl || !html.includes('<img')) return html
+  if (!env.toLocalMediaUrl || !/<img\b/i.test(html)) return html
 
-  return html.replace(/<img\b[^>]*\bsrc\s*=\s*("([^"]*)"|'([^']*)')/gi, (full, attr, dq, sq) => {
-    const src = (dq ?? sq ?? '').trim()
-    if (!shouldRewriteImageSrc(src)) return full
-    const abs = resolvePathFromBase(env.baseFilePath!, src)
-    if (!abs) return full
-    const local = env.toLocalMediaUrl!(abs)
-    const quote = attr.startsWith('"') ? '"' : "'"
-    return full.replace(attr, `${quote}${local}${quote}`)
-  })
+  return html.replace(
+    /(<img\b[^>]*?\s+src\s*=\s*)("([^"]*)"|'([^']*)')/gi,
+    (full, prefix: string, attr: string, dq?: string, sq?: string) => {
+      const src = (dq ?? sq ?? '').trim()
+      if (!shouldRewriteImageSrc(src)) return full
+      const base = env.baseFilePath ?? (/^file:/i.test(src) || /^[a-z]:[/\\]/i.test(src) ? src : '')
+      if (!base) return full
+      const abs = resolvePathFromBase(base, src)
+      if (!abs) return full
+      const local = env.toLocalMediaUrl!(abs)
+      const quote = attr.startsWith('"') ? '"' : "'"
+      return `${prefix}${quote}${local}${quote}`
+    },
+  )
 }
 
 export function registerMarkdownLocalAssets(md: MarkdownIt): void {
@@ -38,9 +43,11 @@ export function registerMarkdownLocalAssets(md: MarkdownIt): void {
     const token = tokens[idx]
     const src = token.attrGet('src') ?? ''
     const renderEnv = env as MarkdownRenderEnv
-    if (renderEnv.baseFilePath && shouldRewriteImageSrc(src)) {
-      const abs = resolvePathFromBase(renderEnv.baseFilePath, src)
-      if (abs && renderEnv.toLocalMediaUrl) {
+    const base =
+      renderEnv.baseFilePath ?? (/^file:/i.test(src) || /^[a-z]:[/\\]/i.test(src) ? src : '')
+    if (base && shouldRewriteImageSrc(src) && renderEnv.toLocalMediaUrl) {
+      const abs = resolvePathFromBase(base, src)
+      if (abs) {
         token.attrSet('src', renderEnv.toLocalMediaUrl(abs))
       }
     }

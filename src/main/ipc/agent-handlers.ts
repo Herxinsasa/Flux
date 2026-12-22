@@ -1,6 +1,6 @@
 import { ipcMain, BrowserWindow } from 'electron'
 import { IPC_CHANNELS } from '../../shared/ipc-channels'
-import { runAgent, cancelActiveAgent } from '../agent/agent-service'
+import { runAgent } from '../agent/agent-service'
 import { AgentProcessManager } from '../agent/agent-sandbox'
 import { buildSkillSystemPrompt } from '../skill/matcher'
 import { SkillManager } from '../skill/skill-manager'
@@ -83,18 +83,58 @@ function buildSystemPrompt(context?: SendContext): string {
   return parts.join('\n')
 }
 
+export function shouldSkipToolIpcTruncation(
+  toolName: string | undefined,
+  content: string,
+  isError?: boolean,
+): boolean {
+  if (isError || toolName !== 'write_file') return false
+  try {
+    const parsed = JSON.parse(content) as Record<string, unknown>
+    return (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      typeof parsed.filePath === 'string' &&
+      (parsed.mode === 'edits' || parsed.mode === 'full')
+    )
+  } catch {
+    return false
+  }
+}
+
 export function registerAgentHandlers(): void {
   const { AGENT_SEND, AGENT_CANCEL, AGENT_STREAM } = IPC_CHANNELS
 
-  const processManager = new AgentProcessManager()
+  // Isolate AgentProcessManager per renderer WebContents so multi-window runs never interfere.
+  const processManagers = new Map<number, AgentProcessManager>()
+
+  const getOrCreateProcessManager = (sender: Electron.WebContents): AgentProcessManager => {
+    const existing = processManagers.get(sender.id)
+    if (existing) return existing
+    const created = new AgentProcessManager()
+    processManagers.set(sender.id, created)
+    sender.once('destroyed', () => {
+      created.cancel()
+      processManagers.delete(sender.id)
+    })
+    return created
+  }
 
   ipcMain.handle(AGENT_SEND, async (event, message: string, context?: SendContext) => {
     let progressTimer: NodeJS.Timeout | null = null
     const requestStartedAt = Date.now()
+    const processManager = getOrCreateProcessManager(event.sender)
+    const toolNamesByCallId = new Map<string, string>()
 
     const senderWindow = BrowserWindow.fromWebContents(event.sender)
+    const safeSend = (payload: string) => {
+      if (!senderWindow || senderWindow.isDestroyed() || senderWindow.webContents.isDestroyed()) {
+        return
+      }
+      senderWindow.webContents.send(AGENT_STREAM, payload)
+    }
     const pushStreamEvent = (payload: unknown) => {
-      senderWindow?.webContents.send(AGENT_STREAM, JSON.stringify(payload))
+      safeSend(JSON.stringify(payload))
     }
 
     try {
@@ -241,20 +281,19 @@ export function registerAgentHandlers(): void {
           switch (evt.type) {
             case 'text_delta':
               // Stream text tokens to the renderer
-              senderWindow?.webContents.send(AGENT_STREAM, evt.text)
+              safeSend(evt.text)
               break
 
             case 'reasoning_delta':
-              senderWindow?.webContents.send(
-                AGENT_STREAM,
+              safeSend(
                 JSON.stringify({ type: 'reasoning_delta', text: evt.text }),
               )
               break
 
             case 'tool_use':
               log.info('Tool use:', { name: evt.name, id: evt.id })
-              senderWindow?.webContents.send(
-                AGENT_STREAM,
+              toolNamesByCallId.set(evt.id, evt.name)
+              safeSend(
                 JSON.stringify({
                   type: 'tool_use',
                   id: evt.id,
@@ -267,31 +306,35 @@ export function registerAgentHandlers(): void {
             case 'tool_result':
               log.info('Tool result:', { id: evt.id, isError: evt.isError })
               {
+                const toolName = toolNamesByCallId.get(evt.id)
+                const skipTruncation = shouldSkipToolIpcTruncation(
+                  toolName,
+                  evt.content,
+                  evt.isError,
+                )
                 const safeContent =
-                  evt.content.length > MAX_TOOL_IPC_CHARS
+                  !skipTruncation && evt.content.length > MAX_TOOL_IPC_CHARS
                     ? `${evt.content.slice(0, MAX_TOOL_IPC_CHARS)}\n...(truncated)`
                     : evt.content
-              senderWindow?.webContents.send(
-                AGENT_STREAM,
-                JSON.stringify({
-                  type: 'tool_result',
-                  id: evt.id,
-                  content: safeContent,
-                  isError: evt.isError,
-                }),
-              )
+                safeSend(
+                  JSON.stringify({
+                    type: 'tool_result',
+                    id: evt.id,
+                    content: safeContent,
+                    isError: evt.isError,
+                  }),
+                )
               }
               break
 
             case 'message_stop':
               log.info('Agent run complete')
-              senderWindow?.webContents.send(AGENT_STREAM, '[DONE]')
+              safeSend('[DONE]')
               break
 
             case 'error':
               log.error('Agent error:', evt.message)
-              senderWindow?.webContents.send(
-                AGENT_STREAM,
+              safeSend(
                 JSON.stringify({ type: 'error', message: evt.message }),
               )
               break
@@ -299,8 +342,7 @@ export function registerAgentHandlers(): void {
         },
         (status) => {
           log.info(`Agent status: ${status}`)
-          senderWindow?.webContents.send(
-            AGENT_STREAM,
+          safeSend(
             JSON.stringify({ type: 'status', status }),
           )
         },
@@ -334,14 +376,11 @@ export function registerAgentHandlers(): void {
     }
   })
 
-  ipcMain.handle(AGENT_CANCEL, async () => {
-    log.info('Agent cancel requested')
+  ipcMain.handle(AGENT_CANCEL, async (event) => {
+    log.info('Agent cancel requested', { senderId: event.sender.id })
 
-    // Cancel the process manager (aborts the current attempt)
-    processManager.cancel()
-
-    // Also abort any active provider client
-    cancelActiveAgent()
+    // Cancel only the requesting window's process manager (aborts its AbortSignal and provider stream)
+    processManagers.get(event.sender.id)?.cancel()
 
     return { success: true }
   })

@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
 interface VerticalResizeHandleProps {
   /** 按下时调用，用于记录拖动起始宽度等 */
@@ -13,22 +13,30 @@ interface VerticalResizeHandleProps {
  */
 export function VerticalResizeHandle({ onResizeStart, onResize, onResizeEnd }: VerticalResizeHandleProps) {
   const startX = useRef(0)
+  const activeCleanupRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    return () => {
+      activeCleanupRef.current?.()
+    }
+  }, [])
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
       e.preventDefault()
+      activeCleanupRef.current?.()
       const el = e.currentTarget as HTMLElement
-      el.setPointerCapture(e.pointerId)
+      el.setPointerCapture?.(e.pointerId)
       startX.current = e.clientX
       onResizeStart()
 
-      const onMove = (ev: PointerEvent) => {
-        onResize(ev.clientX - startX.current)
-      }
-
-      const onUp = (ev: PointerEvent) => {
+      let cleaned = false
+      const finish = () => {
+        if (cleaned) return
+        cleaned = true
+        activeCleanupRef.current = null
         try {
-          el.releasePointerCapture(ev.pointerId)
+          el.releasePointerCapture?.(e.pointerId)
         } catch {
           /* ignore */
         }
@@ -38,6 +46,16 @@ export function VerticalResizeHandle({ onResizeStart, onResize, onResizeEnd }: V
         onResizeEnd?.()
       }
 
+      const onMove = (ev: PointerEvent) => {
+        if (cleaned) return
+        onResize(ev.clientX - startX.current)
+      }
+
+      const onUp = () => {
+        finish()
+      }
+
+      activeCleanupRef.current = finish
       window.addEventListener('pointermove', onMove)
       window.addEventListener('pointerup', onUp)
       window.addEventListener('pointercancel', onUp)

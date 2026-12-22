@@ -63,7 +63,7 @@ describe('MarkdownEditor modes and outline', () => {
   it('offers only editing and source modes', () => {
     render(<MarkdownEditor />)
 
-    expect(screen.getByRole('button', { name: '编辑' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '预览' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '源码' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: '分栏' })).toBeNull()
     expect(screen.getByTestId('live-editor')).toBeTruthy()
@@ -96,7 +96,31 @@ describe('MarkdownEditor modes and outline', () => {
     expect(useEditorStore.getState().documentSessions['c:/notes/flux.md']?.scrollRatio).toBe(1)
 
     sourceScrollDOM.scrollTop = 450
-    fireEvent.click(screen.getByRole('button', { name: '编辑' }))
+    fireEvent.click(screen.getByRole('button', { name: '预览' }))
+    expect(useEditorStore.getState().documentSessions['c:/notes/flux.md']?.scrollRatio).toBe(0.5)
+  })
+
+  it('preserves saved scroll progress when returning from Compare mode', () => {
+    const { container } = render(<MarkdownEditor />)
+    const wysiwygScroller = container.querySelector<HTMLElement>('.flux-scroll')
+    expect(wysiwygScroller).not.toBeNull()
+    Object.defineProperties(wysiwygScroller, {
+      scrollTop: { value: 450, writable: true, configurable: true },
+      scrollHeight: { value: 1000, configurable: true },
+      clientHeight: { value: 100, configurable: true },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: '对比' }))
+    expect(useEditorStore.getState().documentSessions['c:/notes/flux.md']?.scrollRatio).toBe(0.5)
+
+    // Simulate display:none metrics while hidden in Compare mode
+    Object.defineProperties(wysiwygScroller, {
+      scrollTop: { value: 0, writable: true, configurable: true },
+      scrollHeight: { value: 0, configurable: true },
+      clientHeight: { value: 0, configurable: true },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: '预览' }))
     expect(useEditorStore.getState().documentSessions['c:/notes/flux.md']?.scrollRatio).toBe(0.5)
   })
 })

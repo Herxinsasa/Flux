@@ -13,6 +13,7 @@ export const frontmatterNode = $node('yaml', () => ({
   group: 'block',
   content: 'text*',
   marks: '',
+  code: true,
   defining: true,
   parseDOM: [{ tag: 'div.flux-frontmatter-block', preserveWhitespace: 'full' }],
   toDOM: () => ['div', { class: 'flux-frontmatter-block', 'data-language': 'yaml' }, 0],

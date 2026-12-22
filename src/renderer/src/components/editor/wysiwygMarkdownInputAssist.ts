@@ -10,10 +10,29 @@ function codeMarkActive(state: EditorState): boolean {
   return codeMark.isInSet(marks) != null
 }
 
+function isInsideProtectedBlock(state: EditorState): boolean {
+  const { $from } = state.selection
+  if ($from.parent.type.spec.code || $from.parent.type.name === 'code_block' || $from.parent.type.name === 'yaml') {
+    return true
+  }
+  return false
+}
+
+function isInsideTable(state: EditorState): boolean {
+  const { $from } = state.selection
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const name = $from.node(depth).type.name
+    if (name === 'table' || name === 'table_cell' || name === 'table_header') return true
+  }
+  return false
+}
+
 export const wysiwygMarkdownInputAssist = $prose((ctx) =>
   new Plugin({
     props: {
       handleTextInput(view, from, to, text) {
+        if (isInsideProtectedBlock(view.state)) return false
+
         if (text === '`' && view.state.selection.empty) {
           const codeMark = view.state.schema.marks.inlineCode ?? view.state.schema.marks.code
           if (!codeMark) return false
@@ -30,7 +49,7 @@ export const wysiwygMarkdownInputAssist = $prose((ctx) =>
           return false
         }
 
-        if (text !== ' ' || !view.state.selection.empty) return false
+        if (text !== ' ' || !view.state.selection.empty || isInsideTable(view.state)) return false
         const { $from } = view.state.selection
         const blockStart = $from.start()
         const before = view.state.doc.textBetween(blockStart, from, '\n', '\n')

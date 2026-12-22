@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { useFileStore } from '../stores/fileStore'
 import {
   READING_CODE_FONT_SIZE_MAX,
@@ -6,12 +6,18 @@ import {
   useSettingsStore,
 } from '../stores/settingsStore'
 import { getEditorComponent } from './editorModeRegistry'
-import { EditorPane } from '../components/editor/EditorPane'
-import { LogViewer } from '../components/editor/LogViewer'
+import { editorRouteForPath, type EditorRoute } from './editorRoute'
 // Side-effect import: registers all built-in modes
 import './builtinModes'
 
-export type EditorRoute = 'markdown' | 'log' | 'text'
+export { editorRouteForPath, type EditorRoute }
+
+const EditorPane = lazy(() =>
+  import('../components/editor/EditorPane').then((m) => ({ default: m.EditorPane })),
+)
+const LogViewer = lazy(() =>
+  import('../components/editor/LogViewer').then((m) => ({ default: m.LogViewer })),
+)
 
 export function nextPlainTextFontSize(current: number, deltaY: number): number {
   const delta = deltaY < 0 ? 1 : -1
@@ -19,14 +25,6 @@ export function nextPlainTextFontSize(current: number, deltaY: number): number {
     READING_CODE_FONT_SIZE_MAX,
     Math.max(READING_CODE_FONT_SIZE_MIN, current + delta),
   )
-}
-
-export function editorRouteForPath(filePath: string | null): EditorRoute {
-  if (!filePath) return 'text'
-  const lowerPath = filePath.toLowerCase()
-  if (lowerPath.endsWith('.log')) return 'log'
-  if (lowerPath.endsWith('.md') || lowerPath.endsWith('.markdown')) return 'markdown'
-  return 'text'
 }
 
 export function EditorRouter() {
@@ -52,7 +50,13 @@ export function EditorRouter() {
     return () => document.removeEventListener('wheel', handleWheel)
   }, [route, setReadingPreferences])
 
-  if (route === 'log') return <LogViewer />
+  if (route === 'log') {
+    return (
+      <Suspense fallback={null}>
+        <LogViewer />
+      </Suspense>
+    )
+  }
 
   let ext = ''
   if (currentFile) {
@@ -65,9 +69,17 @@ export function EditorRouter() {
   const Component = ext ? getEditorComponent(ext) : undefined
 
   if (route === 'markdown' && Component) {
-    return <Component />
+    return (
+      <Suspense fallback={null}>
+        <Component />
+      </Suspense>
+    )
   }
 
   // Fallback: plain text editor for unregistered extensions or no file open
-  return <EditorPane />
+  return (
+    <Suspense fallback={null}>
+      <EditorPane />
+    </Suspense>
+  )
 }

@@ -110,7 +110,7 @@ describe('MdWysiwygEditor', () => {
   })
 
   it.each([0.75, 0.94, 1, 1.5, 2.5])(
-    'keeps the compensated zoom surface centered at %s',
+    'keeps the zoom surface bounded to viewport width at %s without CSS zoom overflow',
     async (contentZoom) => {
       const { container } = render(
         <MdWysiwygEditor
@@ -123,15 +123,13 @@ describe('MdWysiwygEditor', () => {
       await waitFor(() => expect(editorInstances[0]?.create).toHaveBeenCalled())
 
       const root = container.querySelector<HTMLElement>('.flux-milkdown-root')
-      expect(root?.style.width).toBe(`${100 / contentZoom}%`)
-      expect(root?.style.alignSelf).toBe('center')
+      expect(root?.style.width).toBe('100%')
+      expect(root?.style.fontSize).toBe(`${Math.round(15 * contentZoom)}px`)
       expect(root?.style.left).toBe('')
       expect(root?.style.transform).toBe('')
-      expect(root?.style.zoom).toBe(`${contentZoom}`)
+      expect(root?.style.zoom).toBe('')
       expect(root?.style.getPropertyValue('--content-zoom')).toBe(`${contentZoom}`)
-      expect(
-        Number.parseFloat(root!.style.getPropertyValue('--font-code-size')) * contentZoom,
-      ).toBeCloseTo(14)
+      expect(root?.style.getPropertyValue('--font-code-size')).toBe('14px')
     },
   )
 
@@ -158,6 +156,27 @@ describe('MdWysiwygEditor', () => {
     act(() => editorInstances[0]?.markdownListener?.({}, '## 粘贴标题\n\n- 项目\n- 项目二'))
 
     expect(onMarkdownCommit).toHaveBeenCalledWith('## 粘贴标题\n\n- 项目\n- 项目二')
+  })
+
+  it('syncs external content edits when re-activated from keep-alive hidden state without epoch bump', async () => {
+    const { rerender } = render(
+      <MdWysiwygEditor fileKey="keepalive.md" onMarkdownCommit={vi.fn()} theme="light" active />,
+    )
+    await waitFor(() => expect(editorInstances[0]?.create).toHaveBeenCalled())
+    replaceAll.mockClear()
+
+    // Hide while user switches to Source or Compare and modifies content via setContent()
+    rerender(
+      <MdWysiwygEditor fileKey="keepalive.md" onMarkdownCommit={vi.fn()} theme="light" active={false} />,
+    )
+    act(() => useEditorStore.getState().setContent('# Updated in source mode'))
+    expect(replaceAll).not.toHaveBeenCalled()
+
+    // Switch back to Preview — must sync latest content via replaceAll
+    rerender(
+      <MdWysiwygEditor fileKey="keepalive.md" onMarkdownCommit={vi.fn()} theme="light" active />,
+    )
+    expect(replaceAll).toHaveBeenCalledWith('# Updated in source mode', true)
   })
 
   it('does not mark a clean document dirty from editor initialization normalization', async () => {

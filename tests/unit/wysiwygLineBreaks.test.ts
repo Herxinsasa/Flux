@@ -18,9 +18,10 @@ describe('WYSIWYG line break serialization', () => {
     expect(hasTrailingMarkdownHardBreak('text\\\n')).toBe(true)
   })
 
-  it('keeps literal single tildes readable while preserving backslashes and code fences', () => {
+  it('keeps literal single tildes readable while preserving backslashes, multi-tilde escapes, and code fences', () => {
     expect(normalizeWysiwygMarkdown('\\~123\\~')).toBe('~123~')
-    expect(normalizeWysiwygMarkdown('\\~\\~123\\~\\~')).toBe('~~123~~')
+    expect(normalizeWysiwygMarkdown('\\~\\~123\\~\\~')).toBe('\\~\\~123\\~\\~')
+    expect(normalizeWysiwygMarkdown('\\~\\~\\~fence')).toBe('\\~\\~\\~fence')
     expect(normalizeWysiwygMarkdown('\\\\~123')).toBe('\\\\~123')
     expect(normalizeWysiwygMarkdown('\\~~~ fence')).toBe('\\~~~ fence')
   })

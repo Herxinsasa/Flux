@@ -10,9 +10,54 @@ export function isMermaidLanguage(language: string | undefined | null): boolean 
   return firstToken === 'mermaid' || firstToken === 'flowchart'
 }
 
+const MERMAID_FIRST_LINE_HEADER_RE =
+  /^(?:flowchart|graph|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|gantt|pie|journey|gitGraph|mindmap|timeline|quadrantChart|requirementDiagram|C4(?:Context|Container|Component|Dynamic|Deployment)|sankey-beta|xychart-beta|block-beta|packet-beta|kanban|architecture-beta|zenuml|radar-beta|treemap-beta)\b/i
+
+/** 线性跳过前置空行、%%{...}%% 指令与 %% 单行注释后，判断首条有效语句是否已声明图类型（O(n) 无回溯）。 */
+function hasMermaidDiagramHeader(source: string): boolean {
+  let i = 0
+  const len = source.length
+  while (i < len) {
+    while (i < len && (source[i] === ' ' || source[i] === '\t' || source[i] === '\r' || source[i] === '\n')) {
+      i += 1
+    }
+    if (i >= len) return false
+    if (source.startsWith('%%{', i)) {
+      const closeIdx = source.indexOf('}%%', i + 3)
+      if (closeIdx < 0) return false
+      i = closeIdx + 3
+      continue
+    }
+    if (source.startsWith('%%', i)) {
+      const nl = source.indexOf('\n', i + 2)
+      if (nl < 0) return false
+      i = nl + 1
+      continue
+    }
+    const lineEnd = source.indexOf('\n', i)
+    const firstLine = (lineEnd < 0 ? source.slice(i) : source.slice(i, lineEnd)).trim()
+    return MERMAID_FIRST_LINE_HEADER_RE.test(firstLine)
+  }
+  return false
+}
+
+/** 当围栏写为 ```flowchart TB 且正文省略图类型声明时，自动补回首行声明。 */
+export function normalizeMermaidSource(language: string | undefined | null, source: string): string {
+  const trimmedLang = (language ?? '').trim()
+  const firstToken = trimmedLang.split(/\s+/)[0]?.toLowerCase()
+  if (firstToken !== 'flowchart') return source
+  if (!source.trim() || hasMermaidDiagramHeader(source)) return source
+  return `${trimmedLang}\n${source}`
+}
+
 let mermaidCounter = 0
 let mermaidInitialized: string | null = null
 const activeMermaidViews = new Set<MermaidCodeBlockView>()
+
+/** 供 PDF 导出等临时切换全局 Mermaid 主题后重置缓存，避免暗色预览被亮色配置污染。 */
+export function resetMermaidThemeCache(): void {
+  mermaidInitialized = null
+}
 
 async function renderMermaidSvg(
   renderId: string,
@@ -124,7 +169,7 @@ class MermaidCodeBlockView implements NodeView {
   }
 
   private currentSource(): string {
-    return this.node.textContent ?? ''
+    return normalizeMermaidSource(this.node.attrs.language as string | undefined, this.node.textContent ?? '')
   }
 
   private currentTheme(): 'dark' | 'default' {
@@ -150,7 +195,7 @@ class MermaidCodeBlockView implements NodeView {
     if (this.destroyed || this.rendering || !isMermaidLanguage(this.node.attrs.language)) return
     const source = this.currentSource()
     if (!source.trim()) {
-      this.previewEl.textContent = ''
+      this.previewEl.textContent = '点击编辑 Mermaid 图表'
       this.lastRenderedSource = source
       return
     }

@@ -21,7 +21,7 @@ describe('reading preferences', () => {
       codeFontSize: 1,
     })
 
-    expect(preferences.uiFontFamily).toBe('MiSans')
+    expect(preferences.uiFontFamily).toBe('Inter')
     expect(preferences.bodyFontSize).toBe(40)
     expect(preferences.codeFontSize).toBe(6)
   })

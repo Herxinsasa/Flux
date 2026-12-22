@@ -12,17 +12,47 @@ export interface AgentProcessOptions {
   timeout?: number
 }
 
+/**
+ * Errors that are deterministic (auth/config/4xx/cancel/round-limit) and must not be retried.
+ */
+export function isNonRetryableAgentError(message: string): boolean {
+  const normalized = message.toLowerCase()
+  if (
+    normalized.includes('cancelled') ||
+    normalized.includes('canceled') ||
+    normalized.includes('abort') ||
+    normalized.includes('no active provider') ||
+    normalized.includes('provider error:') ||
+    normalized.includes('maximum tool round-trips') ||
+    normalized.includes('invalid_api_key') ||
+    normalized.includes('invalid api key') ||
+    normalized.includes('authentication') ||
+    normalized.includes('unauthorized') ||
+    normalized.includes('forbidden') ||
+    normalized.includes('insufficient_quota') ||
+    normalized.includes('model_not_found')
+  ) {
+    return true
+  }
+  // Explicit non-retryable HTTP 4xx client errors (exclude 408 timeout, 429 rate-limit, and network ports like :443)
+  if (
+    /(?:^|[\s([{"'])(?:http\/?\d(?:\.\d)?\s+|status(?:\s*code)?\s*[:=]?\s*|code\s*[:=]?\s*)?(400|401|402|403|404|405|409|413|415|422)\b(?!\s*:)/i.test(
+      normalized,
+    )
+  ) {
+    return true
+  }
+  return false
+}
+
 // ----------------------------------------------------------------- AgentProcessManager
 
 /**
- * Wraps agent execution with timeout, crash-retry, and status tracking.
+ * Wraps agent execution with timeout, transient-failure retry, and status tracking.
  *
- * Instead of spawning a real child process, this uses AbortController +
- * setTimeout for isolation. Every execution attempt gets its own abort
- * controller — timeout or crash triggers abort, then a fresh retry.
- *
- * After maxRetries consecutive failures, the manager stops retrying and
- * emits `error` status.
+ * Every execution attempt gets its own AbortController. User cancellation or
+ * deterministic non-retryable errors stop immediately without re-running tools
+ * or emitting duplicate error events.
  */
 export class AgentProcessManager {
   private abortController: AbortController | null = null
@@ -31,6 +61,7 @@ export class AgentProcessManager {
   private readonly maxRetries: number
   private readonly timeout: number
   private isRunning = false
+  private cancelled = false
 
   constructor(options?: AgentProcessOptions) {
     this.maxRetries = options?.maxRetries ?? 3
@@ -39,10 +70,6 @@ export class AgentProcessManager {
 
   /**
    * Run the agent task with retry + timeout isolation.
-   *
-   * @param task     Factory that creates an async generator from an AbortSignal.
-   * @param onEvent  Called for every StreamEvent yielded by the generator.
-   * @param onStatus Called whenever the process status changes.
    */
   async run(
     task: (signal: AbortSignal) => AsyncGenerator<StreamEvent>,
@@ -55,18 +82,26 @@ export class AgentProcessManager {
 
     this.isRunning = true
     this.retryCount = 0
+    this.cancelled = false
 
     try {
       while (this.retryCount <= this.maxRetries) {
+        if (this.cancelled) {
+          onStatusChange('idle')
+          return
+        }
+
         const isRetry = this.retryCount > 0
         onStatusChange(isRetry ? 'restarting' : 'running')
 
         // Fresh abort controller per attempt
         this.abortController = new AbortController()
         const signal = this.abortController.signal
+        let timedOut = false
 
         // Arm timeout
         this.timeoutId = setTimeout(() => {
+          timedOut = true
           log.warn(
             `Agent timeout after ${this.timeout / 1000}s (attempt ${this.retryCount + 1}), aborting`,
           )
@@ -77,19 +112,26 @@ export class AgentProcessManager {
           const generator = task(signal)
 
           for await (const evt of generator) {
-            if (signal.aborted) break
+            if (this.cancelled || signal.aborted || timedOut) {
+              break
+            }
 
-            onEvent(evt)
-
-            // Error events bubble up as thrown errors so they trigger retry
+            // Defer emitting error events until retry/terminal decision is made
             if (evt.type === 'error') {
               throw new Error(evt.message)
             }
+
+            onEvent(evt)
           }
 
-          // Success — generator exhausted normally
           clearTimeout(this.timeoutId)
           this.timeoutId = undefined
+
+          if (timedOut) {
+            throw new Error(`Agent timed out after ${Math.round(this.timeout / 1000)}s`)
+          }
+
+          // Success or user-initiated cancellation
           this.retryCount = 0
           onStatusChange('idle')
           return
@@ -97,17 +139,31 @@ export class AgentProcessManager {
           clearTimeout(this.timeoutId)
           this.timeoutId = undefined
 
+          const message = err instanceof Error ? err.message : String(err)
+
+          // User cancellation must stop immediately without retrying or emitting error
+          if (this.cancelled) {
+            this.retryCount = 0
+            onStatusChange('idle')
+            return
+          }
+
+          // Deterministic errors (auth/config/4xx/max tool rounds) stop immediately
+          if (!timedOut && isNonRetryableAgentError(message)) {
+            log.warn(`Agent non-retryable error, stopping immediately: ${message}`)
+            onStatusChange('error')
+            onEvent({ type: 'error', message })
+            return
+          }
+
           this.retryCount++
           log.warn(
-            `Agent attempt ${this.retryCount}/${this.maxRetries} failed: ${err instanceof Error ? err.message : String(err)}`,
+            `Agent attempt ${this.retryCount}/${this.maxRetries} failed: ${message}`,
           )
 
           if (this.retryCount > this.maxRetries) {
             log.error('Agent max retries exceeded, stopping')
             onStatusChange('error')
-
-            const message =
-              err instanceof Error ? err.message : String(err)
             onEvent({
               type: 'error',
               message: `Agent failed after ${this.maxRetries} retries: ${message}`,
@@ -127,10 +183,10 @@ export class AgentProcessManager {
 
   /**
    * Cancel the currently-running agent task.
-   * Aborts the active controller, which causes the generator loop to
-   * break. The run() promise resolves after cleanup sets status to 'idle'.
+   * Aborts the active controller and prevents further retries.
    */
   cancel(): void {
+    this.cancelled = true
     if (this.timeoutId) {
       clearTimeout(this.timeoutId)
       this.timeoutId = undefined
@@ -139,5 +195,9 @@ export class AgentProcessManager {
       this.abortController.abort()
       this.abortController = null
     }
+  }
+
+  get running(): boolean {
+    return this.isRunning
   }
 }

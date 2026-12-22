@@ -1,19 +1,22 @@
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback, useEffect, useRef, lazy, Suspense } from 'react'
 import { ErrorBoundary } from '../ErrorBoundary'
 import { TitleBar } from './TitleBar'
 import { Sidebar } from './Sidebar'
 import { StatusBar } from './StatusBar'
 import { VerticalResizeHandle } from './VerticalResizeHandle'
 import { FluxToast, type FluxToastState } from '../common/FluxToast'
+import { FluxTooltipHost } from '../common/FluxTooltipHost'
 import { useLayoutStore } from '../../stores/layoutStore'
-import { EditorRouter } from '../../registry/EditorRouter'
+const EditorRouter = lazy(() =>
+  import('../../registry/EditorRouter').then((m) => ({ default: m.EditorRouter })),
+)
 import { DropZone } from '../common/DropZone'
 import { FileImporter } from '../FileImporter'
-import { ChatPanel } from '../chat/ChatPanel'
-import { SettingsView } from '../settings/SettingsView'
-import { SkillPanel } from '../skill/SkillPanel'
-import { HelpView } from '../help/HelpView'
-import { AboutDialog } from '../help/AboutDialog'
+const ChatPanel = lazy(() => import('../chat/ChatPanel').then((m) => ({ default: m.ChatPanel })))
+const SettingsView = lazy(() => import('../settings/SettingsView').then((m) => ({ default: m.SettingsView })))
+const SkillPanel = lazy(() => import('../skill/SkillPanel').then((m) => ({ default: m.SkillPanel })))
+const HelpView = lazy(() => import('../help/HelpView').then((m) => ({ default: m.HelpView })))
+const AboutDialog = lazy(() => import('../help/AboutDialog').then((m) => ({ default: m.AboutDialog })))
 import { useFileStore } from '../../stores/fileStore'
 import { useFileImport } from '../../hooks/useFileImport'
 import { useProvider } from '../../hooks/useProvider'
@@ -21,7 +24,7 @@ import { useShortcuts } from '../../hooks/useShortcuts'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { normalizeDocumentPath, useEditorStore } from '../../stores/editorStore'
 import { useReviewStore } from '../../stores/reviewStore'
-import { ReviewPanel } from '../review/ReviewPanel'
+const ReviewPanel = lazy(() => import('../review/ReviewPanel').then((m) => ({ default: m.ReviewPanel })))
 import { useBackupScheduler } from '../../hooks/useBackupScheduler'
 import { RecoveryBar } from '../common/RecoveryBar'
 import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog'
@@ -37,6 +40,8 @@ import { setDocumentOperationsFrozen, waitForDocumentOperations } from '../../ut
 import { flushPendingEditorDraft } from '../../utils/editorDraftBuffer'
 
 type OverlayView = 'none' | 'settings' | 'skills' | 'help'
+
+const CHAT_COLLAPSE_THRESHOLD_PX = 150
 
 export function AppShell() {
   const backupWarning = useBackupScheduler()
@@ -69,8 +74,14 @@ export function AppShell() {
   const minimalMode = useLayoutStore((s) => s.minimalMode)
   const setSidebarWidth = useLayoutStore((s) => s.setSidebarWidth)
   const setChatWidth = useLayoutStore((s) => s.setChatWidth)
+  const setChatVisible = useLayoutStore((s) => s.setChatVisible)
   const sidebarDragStart = useRef(sidebarWidth)
   const chatDragStart = useRef(chatWidth)
+  const chatCollapsedInDragRef = useRef(false)
+  const pendingWorkspaceInitRef = useRef(false)
+  const [sidebarResizing, setSidebarResizing] = useState(false)
+  const [chatResizing, setChatResizing] = useState(false)
+  const [idleWarm, setIdleWarm] = useState(false)
   const toggleTheme = useSettingsStore((s) => s.toggleTheme)
   const toggleChat = useLayoutStore((s) => s.toggleChat)
   const toggleSidebar = useLayoutStore((s) => s.toggleSidebar)
@@ -89,9 +100,32 @@ export function AppShell() {
   const reviewDragStart = useRef(reviewWidth)
 
   useEffect(() => window.electronAPI.app.onOpenFile((filePath) => {
-    // 双击文档启动：保留工作区，将文件加入当前工作集。
+    // 双击文档启动：无工作区时默认隐藏工作区；已有或正在初始化工作区时保留工作区并加入当前工作集。
+    if (!useFileStore.getState().workspaceRoot && !pendingWorkspaceInitRef.current) {
+      useLayoutStore.getState().setSidebarVisibleSession(false)
+    }
     void useFileStore.getState().openFileFromLaunch(filePath)
   }), [])
+
+  useEffect(() => {
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+      cancelIdleCallback?: (id: number) => void
+    }
+    const warm = () => {
+      setIdleWarm(true)
+      void import('../../registry/EditorRouter')
+      void import('../chat/ChatPanel')
+      void import('../settings/SettingsView')
+      void import('../review/ReviewPanel')
+    }
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(warm, { timeout: 1200 })
+      return () => win.cancelIdleCallback?.(id)
+    }
+    const timer = window.setTimeout(warm, 400)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   useEffect(() => registerUnsavedPrompt((filePath) => new Promise((resolve) => {
     if (promptActiveRef.current) {
@@ -148,10 +182,22 @@ export function AppShell() {
     }
     const onInitialize = window.electronAPI.window.onInitialize((payload) => {
       useSettingsStore.getState().applyAppearance(payload)
-      if (payload.workspaceRoot) void useFileStore.getState().openFolder(payload.workspaceRoot, true)
+      if (payload.workspaceRoot) {
+        pendingWorkspaceInitRef.current = true
+        useLayoutStore.getState().restorePersistedSidebarVisible()
+        void useFileStore.getState().openFolder(payload.workspaceRoot, true).finally(() => {
+          pendingWorkspaceInitRef.current = false
+        })
+      } else {
+        pendingWorkspaceInitRef.current = false
+        useLayoutStore.getState().setSidebarVisibleSession(false)
+      }
     })
     const onAppearance = window.electronAPI.appearance.onChanged((snapshot) => useSettingsStore.getState().applyAppearance(snapshot))
     const onReserved = window.electronAPI.document.onOpenReserved((credential) => {
+      if (!useFileStore.getState().workspaceRoot && !pendingWorkspaceInitRef.current) {
+        useLayoutStore.getState().setSidebarVisibleSession(false)
+      }
       void useFileStore.getState().openFile(credential.filePath, credential)
     })
     const onQuery = window.electronAPI.window.onWorkspaceQuery(({ requestId }) => {
@@ -288,9 +334,12 @@ export function AppShell() {
     return (
       <>
         <div className="flex flex-col h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] font-[var(--font-ui)]">
-          <SettingsView onBack={handleBack} />
+          <Suspense fallback={null}>
+            <SettingsView onBack={handleBack} />
+          </Suspense>
         </div>
         <FluxToast toast={globalToast} onDismiss={() => setGlobalToast(null)} />
+        <FluxTooltipHost />
         {unsavedDialog}
       </>
     )
@@ -301,9 +350,12 @@ export function AppShell() {
     return (
       <>
         <div className="flex flex-col h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] font-[var(--font-ui)]">
-          <SkillPanel onBack={handleBack} />
+          <Suspense fallback={null}>
+            <SkillPanel onBack={handleBack} />
+          </Suspense>
         </div>
         <FluxToast toast={globalToast} onDismiss={() => setGlobalToast(null)} />
+        <FluxTooltipHost />
         {unsavedDialog}
       </>
     )
@@ -314,9 +366,12 @@ export function AppShell() {
     return (
       <>
         <div className="flex flex-col h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] font-[var(--font-ui)]">
-          <HelpView onBack={handleBack} />
+          <Suspense fallback={null}>
+            <HelpView onBack={handleBack} />
+          </Suspense>
         </div>
         <FluxToast toast={globalToast} onDismiss={() => setGlobalToast(null)} />
+        <FluxTooltipHost />
         {unsavedDialog}
       </>
     )
@@ -345,7 +400,10 @@ export function AppShell() {
           <div className="flex flex-1 min-h-0 min-w-0 overflow-hidden">
             <div
               className="shrink-0 flex flex-col min-h-0 border-r border-[var(--border-subtle)] overflow-hidden"
-              style={{ width: minimalMode || !sidebarVisible ? 0 : sidebarWidth }}
+              style={{
+                width: minimalMode || !sidebarVisible ? 0 : sidebarWidth,
+                transition: sidebarResizing ? 'none' : 'width 160ms cubic-bezier(0.22, 1, 0.36, 1)',
+              }}
             >
               <ErrorBoundary panelName="Sidebar">
                 <Sidebar
@@ -357,39 +415,87 @@ export function AppShell() {
 
             {!minimalMode && sidebarVisible && <VerticalResizeHandle
               onResizeStart={() => {
+                setSidebarResizing(true)
                 sidebarDragStart.current = useLayoutStore.getState().sidebarWidth
               }}
               onResize={(dx) => setSidebarWidth(sidebarDragStart.current + dx)}
+              onResizeEnd={() => setSidebarResizing(false)}
             />}
 
             <main className="flex-1 min-w-[200px] flex flex-col min-h-0 overflow-hidden border-r border-[var(--border-subtle)]">
               <RecoveryBar sourcePath={currentFile} />
               <ErrorBoundary panelName="Editor">
-                {hasFiles ? <EditorRouter /> : <DropZone />}
+                {hasFiles ? (
+                  <Suspense fallback={null}>
+                    <EditorRouter />
+                  </Suspense>
+                ) : (
+                  <DropZone />
+                )}
               </ErrorBoundary>
             </main>
 
             {!minimalMode && (reviewOpen || chatVisible) && <VerticalResizeHandle
               onResizeStart={() => {
+                chatCollapsedInDragRef.current = false
+                setChatResizing(true)
                 if (reviewOpen) reviewDragStart.current = useReviewStore.getState().panelWidth
                 else chatDragStart.current = useLayoutStore.getState().chatWidth
               }}
-              /* 分隔条在聊天栏左侧：向右拖应加宽聊天区，与指针位移同向需减去 dx（此前方向反了） */
-              onResize={(dx) => reviewOpen ? setReviewWidth(reviewDragStart.current - dx) : setChatWidth(chatDragStart.current - dx)}
+              /* 分隔条在聊天栏左侧：向左拖加宽聊天区，向右拖缩窄聊天区；拖到右边界自动关闭 AI 栏 */
+              onResize={(dx) => {
+                if (reviewOpen) {
+                  setReviewWidth(reviewDragStart.current - dx)
+                  return
+                }
+                if (chatCollapsedInDragRef.current) return
+                const nextWidth = chatDragStart.current - dx
+                if (nextWidth < CHAT_COLLAPSE_THRESHOLD_PX) {
+                  chatCollapsedInDragRef.current = true
+                  setChatVisible(false)
+                  setChatResizing(false)
+                  return
+                }
+                setChatWidth(nextWidth)
+              }}
+              onResizeEnd={() => {
+                chatCollapsedInDragRef.current = false
+                setChatResizing(false)
+              }}
             />}
 
-            <div className="shrink-0 flex flex-col h-full min-h-0 min-w-0 overflow-hidden" style={{ width: minimalMode || !reviewOpen ? 0 : reviewWidth }} aria-hidden={minimalMode || !reviewOpen}>
-              {reviewOpen && <ErrorBoundary panelName="Review"><ReviewPanel /></ErrorBoundary>}
+            <div
+              className="shrink-0 flex flex-col h-full min-h-0 min-w-0 overflow-hidden"
+              style={{
+                width: minimalMode || !reviewOpen ? 0 : reviewWidth,
+                transition: chatResizing ? 'none' : 'width 160ms cubic-bezier(0.22, 1, 0.36, 1)',
+              }}
+              aria-hidden={minimalMode || !reviewOpen}
+            >
+              {reviewOpen && (
+                <ErrorBoundary panelName="Review">
+                  <Suspense fallback={null}>
+                    <ReviewPanel />
+                  </Suspense>
+                </ErrorBoundary>
+              )}
             </div>
 
             <div
               className="shrink-0 flex flex-col h-full min-h-0 min-w-0 overflow-hidden"
-              style={{ width: minimalMode || !chatVisible || reviewOpen ? 0 : chatWidth }}
+              style={{
+                width: minimalMode || !chatVisible || reviewOpen ? 0 : chatWidth,
+                transition: chatResizing ? 'none' : 'width 160ms cubic-bezier(0.22, 1, 0.36, 1)',
+              }}
               aria-hidden={minimalMode || !chatVisible || reviewOpen}
             >
-              <ErrorBoundary panelName="Chat">
-                <ChatPanel onNavigateToSettings={handleNavigateToSettings} />
-              </ErrorBoundary>
+              {(chatVisible || idleWarm) && (
+                <ErrorBoundary panelName="Chat">
+                  <Suspense fallback={null}>
+                    <ChatPanel onNavigateToSettings={handleNavigateToSettings} />
+                  </Suspense>
+                </ErrorBoundary>
+              )}
             </div>
           </div>
 
@@ -398,8 +504,13 @@ export function AppShell() {
           </ErrorBoundary>
         </div>
       </FileImporter>
-      <AboutDialog open={aboutOpen} version={appVersion} onClose={() => setAboutOpen(false)} />
+      {aboutOpen && (
+        <Suspense fallback={null}>
+          <AboutDialog open={aboutOpen} version={appVersion} onClose={() => setAboutOpen(false)} />
+        </Suspense>
+      )}
       <FluxToast toast={globalToast} onDismiss={() => setGlobalToast(null)} />
+      <FluxTooltipHost />
       {unsavedDialog}
     </>
   )

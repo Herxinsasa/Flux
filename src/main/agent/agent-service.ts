@@ -597,8 +597,8 @@ export async function* runAgent(
   const providerCfg = providers.find((p) => p.id === providerId)
   model = providerCfg?.model ?? 'claude-sonnet-4-20250514'
 
-  // Track for cancellation
-  activeClient = client
+  // Track client for explicit cancelActiveAgent() compatibility without clobbering concurrent windows
+  activeClients.add(client)
 
   const chatMessages: ChatMessage[] = [...params.messages]
   const writableRoots = params.writableRoots ?? []
@@ -617,6 +617,7 @@ export async function* runAgent(
         system: params.system,
         tools,
         maxTokens: params.maxTokens,
+        onCancel: signal,
       })
 
       let hasToolUse = false
@@ -701,21 +702,25 @@ export async function* runAgent(
     yield { type: 'error', message: 'Maximum tool round-trips reached. Stopping agent.' }
   } finally {
     releaseToolMessagePayloads(chatMessages)
-    activeClient = null
+    activeClients.delete(client)
   }
 }
 
-// ----------------------------------------------------------------- Singleton state for cancellation
+// ----------------------------------------------------------------- Active client tracking (multi-window safe)
 
-let activeClient: ProviderClient | null = null
+const activeClients = new Set<ProviderClient>()
 
 export function setActiveAgentClient(client: ProviderClient | null): void {
-  activeClient = client
+  if (client) {
+    activeClients.add(client)
+  } else {
+    activeClients.clear()
+  }
 }
 
 export function cancelActiveAgent(): void {
-  if (activeClient) {
-    activeClient.abort()
-    activeClient = null
+  for (const client of activeClients) {
+    client.abort()
   }
+  activeClients.clear()
 }

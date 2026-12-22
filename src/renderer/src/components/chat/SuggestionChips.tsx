@@ -61,9 +61,9 @@ export function SuggestionChips({ onSelect }: SuggestionChipsProps) {
           onClick={() => handleClick(s)}
           className="transition-colors cursor-pointer"
           style={{
-            padding: '6px 10px',
+            padding: '7px 11px',
             borderRadius: 'var(--radius-sm)',
-            fontSize: 11,
+            fontSize: 13,
             fontFamily: 'var(--font-ui)',
             background: 'var(--bg-card)',
             color: 'var(--text-secondary)',

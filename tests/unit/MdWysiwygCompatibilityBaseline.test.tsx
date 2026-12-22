@@ -232,9 +232,9 @@ describe('MdWysiwygEditor compatibility regression baseline', () => {
 
     const editor = container.querySelector<HTMLElement>('.flux-milkdown-editor')
     const root = container.querySelector<HTMLElement>('.flux-milkdown-root')
-    const compensatedWidth = Number.parseFloat(root?.style.width ?? '0')
 
-    expect(compensatedWidth * 1.5).toBeCloseTo(100, 5)
+    expect(root?.style.width).toBe('100%')
+    expect(root?.style.fontSize).toBe(`${Math.round(15 * 1.5)}px`)
     expect(root?.style.left).toBe('')
     expect(root?.style.transform).toBe('')
     expect(root?.style.getPropertyValue('--content-zoom')).toBe('1.5')

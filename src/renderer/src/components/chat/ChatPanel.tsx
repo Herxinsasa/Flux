@@ -728,22 +728,27 @@ export function ChatPanel({ onNavigateToSettings }: ChatPanelProps) {
       const runAutoCompression = async (reason: string): Promise<void> => {
         setIsAutoCompressing(true)
         setContextToast({ message: '正在压缩上下文…', variant: 'warn' })
-        const msgs = useChatStore.getState().messages
-        const summary = compressFromMessages(msgs)
-        const root = useFileStore.getState().workspaceRoot
-        let ok = true
-        if (root) {
-          ok = await persistWorkspaceSession(root, true)
+        try {
+          const msgs = useChatStore.getState().messages
+          const summary = compressFromMessages(msgs)
+          const root = useFileStore.getState().workspaceRoot
+          let ok = true
+          if (root) {
+            ok = await persistWorkspaceSession(root, true)
+          }
+          setContextToast({
+            message: ok
+              ? summary
+                ? `已自动压缩（${reason}，摘要 ${summary.length.toLocaleString()} 字符）`
+                : `已自动压缩（${reason}）`
+              : `已自动压缩（${reason}，保存失败）`,
+            variant: ok ? 'success' : 'warn',
+          })
+        } catch {
+          setContextToast({ message: '自动压缩失败，已保留当前历史', variant: 'warn' })
+        } finally {
+          setIsAutoCompressing(false)
         }
-        setContextToast({
-          message: ok
-            ? summary
-              ? `已自动压缩（${reason}，摘要 ${summary.length.toLocaleString()} 字符）`
-              : `已自动压缩（${reason}）`
-            : `已自动压缩（${reason}，保存失败）`,
-          variant: ok ? 'success' : 'warn',
-        })
-        setIsAutoCompressing(false)
       }
 
       // 新一轮输入开始时，历史写入卡片（未处理）全部作废，避免旧弹窗再次出现。
@@ -804,6 +809,7 @@ export function ChatPanel({ onNavigateToSettings }: ChatPanelProps) {
 
       const prefaceWarnings: string[] = []
       const snapshotMessages = useChatStore.getState().messages
+      const compressedUpToId = useSessionContextStore.getState().compressedUpToMessageId
       if (
         autoCompressHistory &&
         shouldAutoCompress(
@@ -814,6 +820,7 @@ export function ChatPanel({ onNavigateToSettings }: ChatPanelProps) {
             reasoningContent: m.reasoningContent,
           })),
           true,
+          compressedUpToId,
         )
       ) {
         await runAutoCompression('历史过长')
@@ -1057,12 +1064,18 @@ export function ChatPanel({ onNavigateToSettings }: ChatPanelProps) {
   const handleCompact = useCallback(async (focus?: string) => {
     if (isAutoCompressing) return
     setIsAutoCompressing(true)
-    const root = useFileStore.getState().workspaceRoot
-    if (root && !useSessionContextStore.getState().activeSessionId) await persistWorkspaceSession(root)
-    const ok = root
-      ? await compactAndPersist(root, useChatStore.getState().messages, focus)
-      : false
-    setIsAutoCompressing(false)
+    let ok = false
+    try {
+      const root = useFileStore.getState().workspaceRoot
+      if (root && !useSessionContextStore.getState().activeSessionId) await persistWorkspaceSession(root)
+      ok = root
+        ? await compactAndPersist(root, useChatStore.getState().messages, focus)
+        : false
+    } catch {
+      ok = false
+    } finally {
+      setIsAutoCompressing(false)
+    }
     setContextToast({
       message: ok ? `已压缩当前会话${focus ? `：${focus}` : ''}` : '压缩结果未能持久化，已保留当前热历史',
       variant: ok ? 'success' : 'warn',
@@ -1282,7 +1295,7 @@ export function ChatPanel({ onNavigateToSettings }: ChatPanelProps) {
         {messages.length === 0 && !isRunning ? (
           /* Empty state */
           <div className="flex-1 flex flex-col items-center justify-center p-6">
-            <p className="text-xs text-[var(--text-hint)] mb-4">开始与 AI 对话</p>
+            <p className="text-[13.5px] text-[var(--text-hint)] mb-4">开始与 AI 对话</p>
             <SuggestionChips onSelect={handleSuggestionSelect} />
           </div>
         ) : (

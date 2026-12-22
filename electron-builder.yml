@@ -20,8 +20,14 @@ extraResources:
     to: icon.png
   - from: resources/icon-transparent.png
     to: icon-transparent.png
-  - from: src/renderer/src/assets/fonts/MiSans-Regular.otf
-    to: fonts/MiSans-Regular.otf
+  - from: src/renderer/src/assets/fonts/Inter-Regular.woff2
+    to: fonts/Inter-Regular.woff2
+  - from: src/renderer/src/assets/fonts/HarmonyOS_Sans_SC_Regular.ttf
+    to: fonts/HarmonyOS_Sans_SC_Regular.ttf
+  - from: src/renderer/src/assets/fonts/HarmonyOS_Sans_SC_Bold.ttf
+    to: fonts/HarmonyOS_Sans_SC_Bold.ttf
+  - from: src/renderer/src/assets/fonts/GeistMono-Regular.woff2
+    to: fonts/GeistMono-Regular.woff2
 
 asar: true
 asarUnpack:

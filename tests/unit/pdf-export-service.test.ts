@@ -37,15 +37,17 @@ describe('pdf-export-service (TC-008)', () => {
     const html = buildPdfPrintDocument(
       '<h1>Hello</h1><pre><code>x</code></pre>',
       '<script>alert(1)</script>',
-      'file:///app/fonts/MiSans-Regular.otf',
+      'file:///app/fonts/HarmonyOS_Sans_SC_Regular.ttf',
+      'file:///app/fonts/GeistMono-Regular.woff2',
     )
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
     expect(html).not.toContain('<script>alert(1)</script>')
     expect(html).toContain('background: #ffffff')
     expect(html).toContain('break-inside: avoid')
     expect(html).toContain('break-after: avoid')
-    expect(html).toContain('Maple Mono')
-    expect(html).toContain("src: url('file:///app/fonts/MiSans-Regular.otf')")
+    expect(html).toContain('Geist Mono')
+    expect(html).toContain("src: url('file:///app/fonts/HarmonyOS_Sans_SC_Regular.ttf')")
+    expect(html).toContain("src: url('file:///app/fonts/GeistMono-Regular.woff2') format('woff2')")
   })
 
   it('returns cancelled=true when the save dialog is cancelled without invoking renderer', async () => {

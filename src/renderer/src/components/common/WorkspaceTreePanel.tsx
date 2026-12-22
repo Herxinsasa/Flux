@@ -4,31 +4,11 @@ import type { WorkspaceFileEntry } from '../../../../shared/types'
 import { buildWorkspaceTree, mergeWorkspaceTree, type WorkspaceFsNode } from '../../utils/workspaceTree'
 import { openNewWindow } from '../../utils/windowActions'
 import { useRevisionStore } from '../../stores/revisionStore'
-import { useEditorStore } from '../../stores/editorStore'
-
-function isMarkdownExt(extOrPath: string): boolean {
-  return /\.(md|markdown|mdown|mkd)$/i.test(extOrPath)
-}
+import { editorRouteForPath } from '../../registry/editorRoute'
+import { MacFileIcon, MacFolderIcon } from './MacFileIcons'
 
 function fileBasename(filePath: string): string {
   return filePath.split(/[/\\]/).pop() ?? filePath
-}
-
-const EMOJI_MAP: Record<string, string> = {
-  '.json': '📋',
-  '.jsonc': '📋',
-  '.md': '📄',
-  '.markdown': '📄',
-  '.log': '📄',
-  '.txt': '📄',
-  '.csv': '📊',
-  '.xml': '📄',
-  '.yaml': '📋',
-  '.yml': '📋',
-}
-
-function fileEmoji(ext: string): string {
-  return EMOJI_MAP[ext] || '📄'
 }
 
 interface WorkspaceTreePanelProps {
@@ -65,8 +45,7 @@ function WorkspaceNodes({
       {nodes.map((node) => {
         if (node.kind === 'file') {
           const isActive = node.path === currentFile
-          const emoji = fileEmoji(node.extension)
-          const canCompare = Boolean(onCompareFile && !isActive && isMarkdownExt(node.extension))
+          const canCompare = Boolean(onCompareFile && !isActive)
           return (
             <div
               key={node.path}
@@ -80,14 +59,13 @@ function WorkspaceNodes({
               <button
                 type="button"
                 onClick={() => void onOpenFile(node.path)}
+                onMouseDown={(e) => { if (e.detail > 1) e.preventDefault() }}
                 onContextMenu={(event) => { event.preventDefault(); onContextFile(node.path, event.clientX, event.clientY) }}
-                className="flex-1 min-w-0 text-left cursor-pointer flex items-center gap-2 font-[var(--font-ui)] border-0 bg-transparent text-inherit"
+                className="flex-1 min-w-0 text-left select-none cursor-pointer flex items-center gap-2 font-[var(--font-ui)] border-0 bg-transparent text-inherit"
                 style={{ padding: '8px 6px', paddingLeft: 6 + depth * 12 }}
                 title={node.path}
               >
-                <span className="shrink-0 text-app-sm leading-none" aria-hidden>
-                  {emoji}
-                </span>
+                <MacFileIcon extension={node.extension} size={16} />
                 <span className="truncate flex-1 min-w-0">{node.name}</span>
               </button>
               {canCompare && (
@@ -124,9 +102,7 @@ function WorkspaceNodes({
                 className={`shrink-0 transition-transform duration-150 ${isOpen ? 'rotate-90' : ''}`}
                 aria-hidden
               />
-              <span className="shrink-0 text-app-sm leading-none" aria-hidden>
-                📁
-              </span>
+              <MacFolderIcon open={isOpen} size={16} />
               <span className="truncate flex-1 min-w-0">{node.name}</span>
             </button>
             {isOpen && (
@@ -161,7 +137,8 @@ export function WorkspaceTreePanel({
   const seenPaths = useRef(new Set<string>())
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [contextFile, setContextFile] = useState<{ path: string; x: number; y: number } | null>(null)
-  const isCurrentMarkdown = useEditorStore((s) => s.mode === 'markdown')
+  const compareRequestSeqRef = useRef(0)
+  const canCompareActiveDocument = Boolean(currentFile) && editorRouteForPath(currentFile) !== 'log'
 
   useEffect(() => {
     if (!contextFile) return
@@ -197,8 +174,8 @@ export function WorkspaceTreePanel({
 
   const handleCompareFile = useCallback(async (targetPath: string) => {
     const activeKey = currentFile ?? '__untitled__'
-    const editorMode = useEditorStore.getState().mode
-    if (editorMode !== 'markdown') return
+    if (!currentFile || editorRouteForPath(currentFile) === 'log') return
+    const requestSeq = ++compareRequestSeqRef.current
     const revisionStore = useRevisionStore.getState()
     revisionStore.setCompareBaseline(activeKey, {
       kind: 'file',
@@ -211,6 +188,7 @@ export function WorkspaceTreePanel({
     revisionStore.setCompareMode(activeKey, true)
     try {
       const readRes = await window.electronAPI.file.readText(targetPath)
+      if (requestSeq !== compareRequestSeqRef.current) return
       if (readRes?.success && readRes.data) {
         revisionStore.setCompareBaseline(activeKey, {
           kind: 'file',
@@ -231,6 +209,7 @@ export function WorkspaceTreePanel({
         })
       }
     } catch (err) {
+      if (requestSeq !== compareRequestSeqRef.current) return
       revisionStore.setCompareBaseline(activeKey, {
         kind: 'file',
         label: fileBasename(targetPath),
@@ -264,11 +243,11 @@ export function WorkspaceTreePanel({
         currentFile={currentFile}
         onOpenFile={onOpenFile}
         onContextFile={(path, x, y) => setContextFile({ path, x, y })}
-        onCompareFile={isCurrentMarkdown ? handleCompareFile : undefined}
+        onCompareFile={canCompareActiveDocument ? handleCompareFile : undefined}
       />
       {contextFile && <div style={{ position: 'fixed', left: contextFile.x, top: contextFile.y, zIndex: 200 }} className="flux-rounded-popover" role="menu">
         <button type="button" role="menuitem" className="flux-rounded-popover-item" onClick={() => { const filePath = contextFile.path; setContextFile(null); void openNewWindow(filePath) }}>在新窗口打开</button>
-        {isCurrentMarkdown && isMarkdownExt(contextFile.path) && contextFile.path !== currentFile && (
+        {canCompareActiveDocument && contextFile.path !== currentFile && (
           <button type="button" role="menuitem" className="flux-rounded-popover-item" onClick={() => { const filePath = contextFile.path; setContextFile(null); void handleCompareFile(filePath) }}>与当前文档对比</button>
         )}
       </div>}

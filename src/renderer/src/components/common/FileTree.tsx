@@ -2,23 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { useFileStore, type FileEntry } from '../../stores/fileStore'
 import { useFileImport } from '../../hooks/useFileImport'
 import { WorkspaceTreePanel } from './WorkspaceTreePanel'
-
-/** Pencil file row icons — prototypes.pen (e.g. 📄 app.log, 📋 debug.json) */
-const EMOJI_MAP: Record<string, string> = {
-  '.json': '📋',
-  '.jsonc': '📋',
-  '.md': '📄',
-  '.log': '📄',
-  '.txt': '📄',
-  '.csv': '📊',
-  '.xml': '📄',
-  '.yaml': '📋',
-  '.yml': '📋',
-}
-
-function fileEmoji(ext: string): string {
-  return EMOJI_MAP[ext] || '📄'
-}
+import { MacFileIcon } from './MacFileIcons'
 
 function formatSize(bytes: number): string {
   if (bytes === 0) return ''
@@ -45,7 +29,6 @@ function FileTreeItem({ file, badge }: { file: FileEntry; badge?: string }) {
   const setCurrentFile = useFileStore((s) => s.setCurrentFile)
   const removeFile = useFileStore((s) => s.removeFile)
   const isActive = file.path === currentFile
-  const emoji = fileEmoji(file.extension)
 
   const handleClick = useCallback(() => {
     setCurrentFile(file.path)
@@ -75,12 +58,7 @@ function FileTreeItem({ file, badge }: { file: FileEntry; badge?: string }) {
         onClick={handleClick}
         className="flex items-center gap-2 flex-1 min-w-0 text-left bg-transparent border-0 p-0 m-0 cursor-pointer text-inherit font-inherit"
       >
-        <span
-          className="shrink-0 text-app-sm font-[var(--font-ui)] font-normal leading-none"
-          aria-hidden
-        >
-          {emoji}
-        </span>
+        <MacFileIcon extension={file.extension} size={16} />
         <span className="truncate flex-1 min-w-0">{file.name}</span>
         {badge ? (
           <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-[var(--hover)] text-[var(--text-tertiary)]">

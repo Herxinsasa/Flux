@@ -28,6 +28,8 @@ export interface StoreSchema {
   readingPreferences: ReadingPreferences
   codeFontMigrationVersion?: number
   uiFontMigrationVersion?: number
+  mapleMonoMigrationVersion?: number
+  harmonyGeistMigrationVersion?: number
   providerModelOptions: Record<string, string[]>
   sessionPersistenceEnabled: boolean
   sessionRetentionDays: number
@@ -44,9 +46,9 @@ export const STORE_DEFAULTS: StoreSchema = {
   recentItems: [],
   onboardingCompleted: false,
   readingPreferences: {
-    uiFontFamily: 'MiSans',
-    editorFontFamily: 'MiSans',
-    monoFontFamily: 'Cascadia Mono',
+    uiFontFamily: 'Inter',
+    editorFontFamily: 'Inter',
+    monoFontFamily: 'Geist Mono',
     bodyFontSize: 14,
     codeFontSize: 14,
   },

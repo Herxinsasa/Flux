@@ -26,7 +26,7 @@ function parentListItem(state: EditorState): { node: ProseMirrorNode; position: 
 
 export function normalizeEmptyTaskListItems(tree: MarkdownAstNode): void {
   const visit = (node: MarkdownAstNode) => {
-    if (node.type === 'listItem' && node.checked == null && node.children?.length === 1) {
+    if (node.type === 'listItem' && node.checked == null && node.children && node.children.length >= 1) {
       const paragraph = node.children[0]
       const marker = paragraph.type === 'paragraph' && paragraph.children?.length === 1
         ? paragraph.children[0]
@@ -51,20 +51,36 @@ export function isTaskListItem(node: ProseMirrorNode): boolean {
   return node.type.name === 'list_item' && typeof node.attrs.checked === 'boolean'
 }
 
-export function isTaskCheckboxHit(element: HTMLElement, event: MouseEvent): boolean {
-  const rect = element.getBoundingClientRect()
-  return event.clientX >= rect.left
-    && event.clientX <= rect.left + CHECKBOX_HIT_WIDTH
-    && event.clientY >= rect.top
-    && event.clientY <= rect.top + CHECKBOX_HIT_HEIGHT
+function resolveElementZoom(element: HTMLElement): number {
+  const root = element.closest?.('.flux-milkdown-root') as HTMLElement | null
+  if (!root || typeof window === 'undefined') return 1
+  const raw = root.style.zoom || window.getComputedStyle(root).getPropertyValue('zoom')
+  const parsed = Number.parseFloat(raw)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1
 }
 
-export function toggleTaskListItem(view: EditorView, node: ProseMirrorNode, nodePosition: number): void {
+export function isTaskCheckboxHit(element: HTMLElement, event: MouseEvent): boolean {
+  const rect = element.getBoundingClientRect()
+  const zoom = resolveElementZoom(element)
+  return event.clientX >= rect.left
+    && event.clientX <= rect.left + CHECKBOX_HIT_WIDTH * zoom
+    && event.clientY >= rect.top
+    && event.clientY <= rect.top + CHECKBOX_HIT_HEIGHT * zoom
+}
+
+export function toggleTaskListItem(
+  view: EditorView,
+  node: ProseMirrorNode,
+  nodePosition: number,
+  options?: { preserveSelection?: boolean },
+): void {
   view.dispatch(view.state.tr.setNodeMarkup(nodePosition, undefined, {
     ...node.attrs,
     checked: !node.attrs.checked,
   }))
-  view.focus()
+  if (!options?.preserveSelection) {
+    view.focus()
+  }
 }
 
 export function createTaskMarkerTransaction(
@@ -94,15 +110,61 @@ export function splitTaskListItem(
   state: EditorState,
   dispatch?: (transaction: Transaction) => void,
 ): boolean {
+  // 任务项内部嵌套代码块时，Enter 应保留给代码块换行而不是拆分列表项。
+  if (state.selection.$from.parent.type.spec.code || state.selection.$from.parent.type.name === 'code_block') {
+    return false
+  }
   const item = parentListItem(state)
   if (!item || !isTaskListItem(item.node)) return false
   return splitListItem(item.node.type, {
     ...item.node.attrs,
     checked: false,
-  })(state, dispatch)
+  })(state, dispatch
+    ? (tr) => {
+        // 已勾选任务项在正文中间按 Enter 时，splitListItem 默认会继承 checked: true；强制新项为未勾选。
+        const nextItem = parentListItem({ ...state, doc: tr.doc, selection: tr.selection } as EditorState)
+        if (nextItem && nextItem.position !== item.position && nextItem.node.attrs.checked === true) {
+          tr.setNodeMarkup(nextItem.position, undefined, {
+            ...nextItem.node.attrs,
+            checked: false,
+          })
+        }
+        dispatch(tr)
+      }
+    : undefined)
+}
+
+function findTaskListItemFromEvent(
+  view: EditorView,
+  event: MouseEvent,
+): { node: ProseMirrorNode; position: number; element: HTMLElement } | null {
+  const target = event.target instanceof Element ? event.target : null
+  const listItemEl = target?.closest?.('li')
+  if (!(listItemEl instanceof HTMLElement) || !view.dom.contains(listItemEl)) return null
+  try {
+    const insidePos = view.posAtDOM(listItemEl, 0)
+    const $pos = view.state.doc.resolve(insidePos)
+    // 仅检查最近的 list_item，避免嵌套普通列表项向上误触父级任务项复选框
+    for (let depth = $pos.depth; depth > 0; depth -= 1) {
+      const candidate = $pos.node(depth)
+      if (candidate.type.name === 'list_item') {
+        if (!isTaskListItem(candidate)) return null
+        const position = $pos.before(depth)
+        const dom = view.nodeDOM(position)
+        if (dom instanceof HTMLElement && dom === listItemEl) {
+          return { node: candidate, position, element: dom }
+        }
+        return null
+      }
+    }
+  } catch {
+    return null
+  }
+  return null
 }
 
 export function createWysiwygTaskListPlugin(onToggle: () => void) {
+  let suppressNextClickPosition: number | null = null
   return $prose(() => new Plugin({
     key: taskInputPluginKey,
     state: {
@@ -114,6 +176,20 @@ export function createWysiwygTaskListPlugin(onToggle: () => void) {
       },
     },
     props: {
+      handleDOMEvents: {
+        mousedown(view, event) {
+          suppressNextClickPosition = null
+          if (event.button !== 0 || !view.editable) return false
+          const hit = findTaskListItemFromEvent(view, event)
+          if (!hit || !isTaskCheckboxHit(hit.element, event)) return false
+          // 在 mousedown 阶段立即阻止默认选区移动，点击勾选不改变当前光标位置。
+          event.preventDefault()
+          suppressNextClickPosition = hit.position
+          onToggle()
+          toggleTaskListItem(view, hit.node, hit.position, { preserveSelection: true })
+          return true
+        },
+      },
       handleTextInput(view, from, to, text) {
         const pending = taskInputPluginKey.getState(view.state)
         if (pending && text === ' ' && from === pending.suppressSpaceAt && view.state.selection.$from.parent.content.size === 0) {
@@ -135,12 +211,16 @@ export function createWysiwygTaskListPlugin(onToggle: () => void) {
         return handled
       },
       handleClickOn(view, _position, node, nodePosition, event) {
-        if (!isTaskListItem(node)) return false
+        if (!isTaskListItem(node) || !view.editable) return false
         const element = view.nodeDOM(nodePosition)
         if (!(element instanceof HTMLElement) || !isTaskCheckboxHit(element, event)) return false
         event.preventDefault()
+        if (suppressNextClickPosition === nodePosition) {
+          suppressNextClickPosition = null
+          return true
+        }
         onToggle()
-        toggleTaskListItem(view, node, nodePosition)
+        toggleTaskListItem(view, node, nodePosition, { preserveSelection: true })
         return true
       },
     },

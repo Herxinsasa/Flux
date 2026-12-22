@@ -17,10 +17,16 @@ interface CompareViewProps {
   currentContent: string
   diffLayout: DiffLayout
   onlyChanges: boolean
+  /** 普通文本/代码无修订快照概念时可隐藏“修订快照”选项，默认 true 保留 Markdown 行为 */
+  showSnapshotOption?: boolean
+  /** 只读采样态禁止通过对比视图回写内容 */
+  readOnly?: boolean
   onSelectBaselineKind: (kind: CompareBaselineKind) => void
   onChangeLayout: (layout: DiffLayout) => void
   onToggleOnlyChanges: () => void
   onRevertHunk: (hunk: DiffHunk) => void
+  /** 右侧基准为本地真实文件时，支持将左侧当前文档的差异块写入右侧文件 */
+  onApplyToBaseline?: (hunk: DiffHunk) => void | Promise<void>
 }
 
 const COMPARE_BASELINE_OPTIONS: RoundedDropdownOption<CompareBaselineKind>[] = [
@@ -52,11 +58,18 @@ export function CompareView({
   currentContent,
   diffLayout,
   onlyChanges,
+  showSnapshotOption = true,
+  readOnly = false,
   onSelectBaselineKind,
   onChangeLayout,
   onToggleOnlyChanges,
   onRevertHunk,
+  onApplyToBaseline,
 }: CompareViewProps) {
+  const baselineOptions = useMemo(
+    () => (showSnapshotOption ? COMPARE_BASELINE_OPTIONS : COMPARE_BASELINE_OPTIONS.filter((opt) => opt.value !== 'snapshot')),
+    [showSnapshotOption],
+  )
   const baselineText = baseline.content
   const canDiff = baselineText !== null && !baseline.loading && !baseline.error
 
@@ -92,15 +105,15 @@ export function CompareView({
       {/* Control bar: strictly no ambiguous → arrow */}
       <div className="flux-sub-bar" role="toolbar" aria-label="对比控制栏">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <span className="text-xs font-medium text-[var(--text-secondary)]">当前文档</span>
+          <span className="text-xs px-1 text-[var(--text-hint)]">vs</span>
           <RoundedDropdown
             ariaLabel="对比基准"
             label={baseline.label}
-            options={COMPARE_BASELINE_OPTIONS}
+            options={baselineOptions}
             value={baseline.kind}
             onSelect={onSelectBaselineKind}
           />
-          <span className="text-xs px-1 text-[var(--text-hint)]">vs</span>
-          <span className="text-xs text-[var(--text-secondary)]">当前文档</span>
           {canDiff && (
             <span className="flex items-center gap-1.5 ml-1 tabular-nums flux-mono text-xs">
               <span className="flux-diff-stat-add">+{summary.added}</span>
@@ -162,9 +175,9 @@ export function CompareView({
         {canDiff && !tooLarge && hunks.length > 0 && diffLayout === 'split' && (
           <div className="flux-diff-frame">
             <div className="flux-diff-split-header">
-              <div className="px-3 py-1.5 truncate">{baseline.label}（左 · 基准）</div>
+              <div className="px-3 py-1.5 truncate">当前文档</div>
               <div className="px-1 py-1.5 text-center">操作</div>
-              <div className="px-3 py-1.5 truncate">当前文档（右 · 编辑稿）</div>
+              <div className="px-3 py-1.5 truncate">{baseline.label}</div>
             </div>
             <div className="flux-diff-mono">
               {splitRows.map((row, idx) => {
@@ -177,34 +190,48 @@ export function CompareView({
                 }
                 const hunk = row.hunkId ? hunkById.get(row.hunkId) : undefined
                 const isChange = row.kind === 'change'
+                const canWriteRight =
+                  baseline.kind === 'file' && Boolean(baseline.filePath) && Boolean(onApplyToBaseline)
                 return (
                   <div key={idx} className="flux-diff-split-row">
-                    <div
-                      className={`flux-diff-cell ${isChange && row.oldText !== null ? 'is-del' : ''} ${row.oldText === null ? 'is-empty' : ''}`}
-                    >
-                      <span className="flux-diff-lineno">{row.oldLineNo ?? ''}</span>
-                      <span className="flux-diff-text">
-                        {renderWordParts(row.oldWordDiff, row.oldText, 'del')}
-                      </span>
-                    </div>
-                    <div className="flux-diff-action-col">
-                      {row.isHunkStart && hunk && (
-                        <button
-                          type="button"
-                          className="flux-diff-revert-btn"
-                          title="用左侧基准还原右侧此块"
-                          onClick={() => onRevertHunk(hunk)}
-                        >
-                          ← 还原
-                        </button>
-                      )}
-                    </div>
                     <div
                       className={`flux-diff-cell ${isChange && row.newText !== null ? 'is-add' : ''} ${row.newText === null ? 'is-empty' : ''}`}
                     >
                       <span className="flux-diff-lineno">{row.newLineNo ?? ''}</span>
                       <span className="flux-diff-text">
                         {renderWordParts(row.newWordDiff, row.newText, 'add')}
+                      </span>
+                    </div>
+                    <div className="flux-diff-action-col">
+                      {!readOnly && row.isHunkStart && hunk && (
+                        <div className="flex flex-col items-center gap-1">
+                          <button
+                            type="button"
+                            className="flux-diff-revert-btn"
+                            title="用右侧基准还原左侧当前文档"
+                            onClick={() => onRevertHunk(hunk)}
+                          >
+                            ← 还原
+                          </button>
+                          {canWriteRight && (
+                            <button
+                              type="button"
+                              className="flux-diff-revert-btn"
+                              title="将当前文档此块写入对比文件"
+                              onClick={() => void onApplyToBaseline?.(hunk)}
+                            >
+                              → 写入
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <div
+                      className={`flux-diff-cell ${isChange && row.oldText !== null ? 'is-del' : ''} ${row.oldText === null ? 'is-empty' : ''}`}
+                    >
+                      <span className="flux-diff-lineno">{row.oldLineNo ?? ''}</span>
+                      <span className="flux-diff-text">
+                        {renderWordParts(row.oldWordDiff, row.oldText, 'del')}
                       </span>
                     </div>
                   </div>

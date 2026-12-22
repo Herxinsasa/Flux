@@ -33,7 +33,7 @@ describe('appearance service', () => {
       uiFontFamily: 'Chinese UI',
       editorFontFamily: 'Chinese Editor',
       monoFontFamily: 'Cascadia Mono',
-      bodyFontSize: 16,
+      bodyFontSize: 15,
       codeFontSize: 13,
     })
     expect(current().readingPreferences.bodyFontSize).toBe(14)
@@ -54,16 +54,16 @@ describe('appearance service', () => {
   it('preserves legacy body display without changing disk until the user explicitly changes it', () => {
     const { store, current } = createStore()
     const service = new AppearanceService(store)
-    expect(service.snapshot().readingPreferences.bodyFontSize).toBe(16)
+    expect(service.snapshot().readingPreferences.bodyFontSize).toBe(15)
     expect(
       service.update({ readingPreferences: { codeFontSize: 20 } }).readingPreferences.bodyFontSize,
-    ).toBe(16)
+    ).toBe(15)
     expect(current().readingPreferences.bodyFontSize).toBe(14)
     expect(
       service.update({ readingPreferences: { bodyFontSize: 14 } }).readingPreferences.bodyFontSize,
     ).toBe(14)
     expect(service.snapshot().readingPreferences.bodyFontSize).toBe(14)
-    expect(new AppearanceService(store).snapshot().readingPreferences.bodyFontSize).toBe(16)
+    expect(new AppearanceService(store).snapshot().readingPreferences.bodyFontSize).toBe(15)
     expect(current().readingPreferences.bodyFontSize).toBe(14)
   })
 
@@ -140,18 +140,53 @@ describe('appearance service', () => {
     const service = new AppearanceService(store)
     const snap = service.snapshot()
     expect(snap.readingPreferences).toMatchObject({
-      uiFontFamily: 'MiSans',
-      editorFontFamily: 'MiSans',
-      monoFontFamily: 'Cascadia Mono',
+      uiFontFamily: 'Inter',
+      editorFontFamily: 'Inter',
+      monoFontFamily: 'Geist Mono',
       bodyFontSize: 18,
       codeFontSize: 13,
     })
     expect(data.uiFontMigrationVersion).toBe(1)
+    expect(data.mapleMonoMigrationVersion).toBe(1)
+    expect(data.harmonyGeistMigrationVersion).toBe(1)
     expect(store.set).toHaveBeenCalledOnce()
 
     // Calling snapshot again does not re-write
     service.snapshot()
     expect(store.set).toHaveBeenCalledOnce()
+  })
+
+  it('migrates legacy Cascadia Mono / Maple Mono / MiSans defaults to Inter + Geist Mono once without overriding custom fonts', () => {
+    let data: Record<string, any> = {
+      theme: 'dark',
+      codeFontMigrationVersion: 1,
+      uiFontMigrationVersion: 1,
+      mapleMonoMigrationVersion: 1,
+      readingPreferences: {
+        uiFontFamily: 'MiSans',
+        editorFontFamily: 'MiSans',
+        monoFontFamily: 'Maple Mono',
+        bodyFontSize: 16,
+        codeFontSize: 14,
+      },
+    }
+    const store = {
+      get: (key: string) => data[key],
+      set: vi.fn((values: Record<string, unknown>) => {
+        data = { ...data, ...values }
+      }),
+    }
+    const service = new AppearanceService(store)
+    expect(service.snapshot().readingPreferences).toMatchObject({
+      uiFontFamily: 'Inter',
+      editorFontFamily: 'Inter',
+      monoFontFamily: 'Geist Mono',
+    })
+    expect(data.harmonyGeistMigrationVersion).toBe(1)
+    service.update({ readingPreferences: { monoFontFamily: 'Cascadia Mono' } })
+    expect(new AppearanceService(store).snapshot().readingPreferences.monoFontFamily).toBe(
+      'Cascadia Mono',
+    )
   })
 
   it('writes uiFontMigrationVersion even when user had custom fonts so later Microsoft YaHei choice sticks', () => {

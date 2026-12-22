@@ -7,6 +7,7 @@ import {
   type CompressibleMessage,
 } from '../../../shared/history-compress'
 import {
+  MAX_HISTORY_HOT_MESSAGES,
   MAX_PINNED_FACT_COUNT,
   MAX_PINNED_FACT_CHARS,
 } from '../../../shared/context-budget'
@@ -72,6 +73,19 @@ function compressedThroughSequence(loaded: LoadedSession): number {
   return loaded.checkpoint.throughSequence
 }
 
+function coldBoundarySequence(loaded: LoadedSession, fallback: number): number {
+  const messageEvents = loaded.events.filter(
+    (event) =>
+      event.kind === 'message' &&
+      (event.role === 'user' || event.role === 'assistant') &&
+      typeof event.content === 'string' &&
+      event.content.trim().length > 0,
+  )
+  if (messageEvents.length <= MAX_HISTORY_HOT_MESSAGES) return fallback
+  const lastColdEvent = messageEvents[messageEvents.length - MAX_HISTORY_HOT_MESSAGES - 1]
+  return Math.max(fallback, lastColdEvent?.sequence ?? fallback)
+}
+
 function restoredMessages(loaded: LoadedSession): Message[] {
   const throughSequence = compressedThroughSequence(loaded)
   return loaded.events
@@ -101,8 +115,12 @@ export const useSessionContextStore = create<SessionContextState>((set, get) => 
   setAutoCompressHistory: (enabled) => set({ autoCompressHistory: enabled }),
 
   compressFromMessages: (messages) => {
-    const { workingSummary: existing } = get()
-    const result = compressSessionHistory(toCompressible(messages), existing)
+    const { workingSummary: existing, compressedUpToMessageId } = get()
+    const result = compressSessionHistory(
+      toCompressible(messages),
+      existing,
+      compressedUpToMessageId,
+    )
     set({
       workingSummary: result.workingSummary || null,
       compressedUpToMessageId: result.compressedUpToMessageId,
@@ -232,7 +250,7 @@ export const useSessionContextStore = create<SessionContextState>((set, get) => 
       const checkpoint = loaded.data.checkpoint
       const res = await window.electronAPI.workspace.session.checkpoint({ workspaceRoot, sessionId, checkpoint: {
         throughSequence: advanceCompressionCursor
-          ? loaded.data.events.at(-1)?.sequence ?? checkpoint.throughSequence
+          ? coldBoundarySequence(loaded.data, checkpoint.throughSequence)
           : checkpoint.throughSequence,
         model: checkpoint.model,
         summary: { ...checkpoint.summary, taskGoal: workingSummary },
@@ -259,7 +277,11 @@ export const useSessionContextStore = create<SessionContextState>((set, get) => 
   compactAndPersist: async (workspaceRoot, messages, focus) => {
     if (!useSettingsStore.getState().sessionPersistenceEnabled) return false
     const previous = get()
-    const result = compressSessionHistory(toCompressible(messages), previous.workingSummary)
+    const result = compressSessionHistory(
+      toCompressible(messages),
+      previous.workingSummary,
+      previous.compressedUpToMessageId,
+    )
     const sessionId = previous.activeSessionId
     if (!sessionId) return false
     try {
@@ -267,7 +289,7 @@ export const useSessionContextStore = create<SessionContextState>((set, get) => 
       if (!loaded?.success || !loaded.data) return false
       const checkpoint = loaded.data.checkpoint
       const saved = await window.electronAPI.workspace.session.checkpoint({ workspaceRoot, sessionId, checkpoint: {
-        throughSequence: loaded.data.events.at(-1)?.sequence ?? checkpoint.throughSequence,
+        throughSequence: coldBoundarySequence(loaded.data, checkpoint.throughSequence),
         model: checkpoint.model,
         summary: { ...checkpoint.summary, taskGoal: result.workingSummary || null },
         pinnedFacts: previous.pinnedFacts, documentReferences: checkpoint.documentReferences, focus, source: 'compact',

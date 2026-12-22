@@ -440,19 +440,26 @@ export function assembleContext(input: AssembleContextInput): AssembleContextRes
     input.pinnedFacts,
     warnings,
   )
+  let skillSection = input.skillSystemSuffix ?? ''
+  if (skillSection.length > MAX_SKILL_BODY_CHARS) {
+    skillSection =
+      skillSection.slice(0, MAX_SKILL_BODY_CHARS) + '\n\n… [skill prompt truncated to budget]'
+    warnings.push(`Skill 内容已截断至 ${MAX_SKILL_BODY_CHARS.toLocaleString()} 字符上限`)
+  }
   const openFilesSection = buildOpenFilesSystemSection(processedOpenFiles)
+  // Place memorySection (workingSummary + pinnedFacts) before long skill bodies so memory is never pushed out of budget.
   let system =
     input.baseSystemPrompt +
-    (input.skillSystemSuffix ?? '') +
     memorySection +
+    skillSection +
     openFilesSection
   system = clampSystemPrompt(system, warnings)
 
   const estimate = estimateInputChars({
     system:
       input.baseSystemPrompt +
-      (input.skillSystemSuffix ?? '') +
-      memorySection,
+      memorySection +
+      skillSection,
     openFilesSection,
     preface,
     history,

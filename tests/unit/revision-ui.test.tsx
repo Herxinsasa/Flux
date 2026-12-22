@@ -92,7 +92,7 @@ describe('Revision UI, Menu PDF entry & smooth font fallbacks (TC-010, TC-012, T
     expect(screen.getByRole('toolbar', { name: '对比控制栏' })).toBeTruthy()
 
     // Back to Edit -> revision sub-bar returns with pending revision intact
-    fireEvent.click(screen.getByRole('button', { name: '编辑' }))
+    fireEvent.click(screen.getByRole('button', { name: '预览' }))
     expect(screen.getByRole('toolbar', { name: '修订工具栏' })).toBeTruthy()
     expect(screen.getByText('1 / 1')).toBeTruthy()
 
@@ -155,7 +155,8 @@ describe('Revision UI, Menu PDF entry & smooth font fallbacks (TC-010, TC-012, T
   it('applies smooth font fallbacks without overwriting user font sizes', () => {
     applyReadingPreferences({ ...DEFAULT_READING_PREFERENCES, bodyFontSize: 19, codeFontSize: 17 })
     expect(document.documentElement.style.getPropertyValue('--font-ui')).toContain('HarmonyOS Sans SC')
-    expect(document.documentElement.style.getPropertyValue('--font-mono')).toContain('Maple Mono')
+    expect(document.documentElement.style.getPropertyValue('--font-mono')).toContain('Geist Mono')
+    expect(document.documentElement.style.getPropertyValue('--font-body-size')).toBe('19px')
     expect(document.documentElement.style.getPropertyValue('--font-code-size')).toBe('17px')
   })
 })

@@ -11,6 +11,7 @@ export function DropZone() {
   const [recentItems, setRecentItems] = useState<RecentItemData[]>([])
   const [onboardingCompleted, setOnboardingCompleted] = useState(true)
   const dragCounter = useRef(0)
+  const openingRecentRef = useRef<string | null>(null)
 
   const loadRecentItems = useCallback(async () => {
     try {
@@ -44,12 +45,20 @@ export function DropZone() {
   }, [importFiles])
 
   const openRecent = useCallback(async (item: RecentItemData) => {
-    if (!item.exists) return
-    if (item.kind === 'folder') {
-      await openFolder(item.path)
-      return
+    if (!item.exists || openingRecentRef.current === item.path) return
+    openingRecentRef.current = item.path
+    window.getSelection?.()?.removeAllRanges()
+    try {
+      if (item.kind === 'folder') {
+        await openFolder(item.path)
+        return
+      }
+      await useFileStore.getState().openFile(item.path)
+    } finally {
+      if (openingRecentRef.current === item.path) {
+        openingRecentRef.current = null
+      }
     }
-    await useFileStore.getState().openFile(item.path)
   }, [openFolder])
 
   const removeRecent = useCallback(async (event: React.MouseEvent, itemPath: string) => {
@@ -84,7 +93,7 @@ export function DropZone() {
           <h2 className="mb-3 text-sm font-medium text-[var(--text-secondary)]">最近项目</h2>
           <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
             {recentItems.map((item) => <div key={item.path} className={`flex w-full items-center gap-3 px-3 py-3 ${item.exists ? 'hover:bg-[var(--bg-hover)]' : 'opacity-50'}`}>
-              <button type="button" disabled={!item.exists} onClick={() => void openRecent(item)} className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:cursor-default">
+              <button type="button" disabled={!item.exists} onClick={() => void openRecent(item)} onMouseDown={(e) => { if (e.detail > 1) e.preventDefault() }} className="flex min-w-0 flex-1 items-center gap-3 text-left select-none disabled:cursor-default">
                 <FolderOpen size={16} aria-hidden />
                 <span className="min-w-0 flex-1"><span className="block truncate text-sm">{item.path.split(/[/\\]/).pop()}</span><span className="block truncate text-xs text-[var(--text-hint)]">{item.path}</span></span>
                 <span className="text-xs text-[var(--text-hint)]">{new Date(item.openedAt).toLocaleDateString()}</span>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react'
 import type { EditorView } from '@codemirror/view'
-import { RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
+import { ListTree, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
 import { useEditorStore, normalizeDocumentPath } from '../../stores/editorStore'
 import { useFileStore } from '../../stores/fileStore'
 import {
@@ -12,22 +12,35 @@ import {
 } from '../../stores/revisionStore'
 import { DEFAULT_READING_PREFERENCES, useSettingsStore } from '../../stores/settingsStore'
 import { applyMarkdownZoomAction, getMarkdownZoomPercent } from '../../hooks/useShortcuts'
-import { buildDiffHunks, normalizeLineEndings, type DiffHunk } from '../../../../shared/revision-diff'
+import { applyHunkToBaseline, buildDiffHunks, normalizeLineEndings, type DiffHunk } from '../../../../shared/revision-diff'
 import { EditorPane } from './EditorPane'
 import { MdWysiwygEditor } from './MdWysiwygEditor'
 import { MdOutlinePanel } from './MdOutlinePanel'
 import { RevisionSubBar } from './RevisionSubBar'
 import { CompareView } from './CompareView'
+import { VerticalResizeHandle } from '../layout/VerticalResizeHandle'
+import { useLayoutStore } from '../../stores/layoutStore'
 import type { MdOutlineItem } from '../../utils/markdownHeadingIds'
 import { editorScrollRatio } from '../../utils/editorScrollPosition'
+import { flushPendingEditorDraft } from '../../utils/editorDraftBuffer'
+
+const OUTLINE_COLLAPSE_THRESHOLD_PX = 110
 
 const StableEditorPane = memo(EditorPane)
 
 /** 仅在大纲打开时挂载；输入期间合并全文更新，避免每个按键都重新解析长文档。 */
 const MarkdownOutlineAside = memo(function MarkdownOutlineAside({
   onPick,
+  onClose,
+  activeId,
+  width,
+  resizing,
 }: {
   onPick: (item: MdOutlineItem) => void
+  onClose: () => void
+  activeId: string | null
+  width: number
+  resizing: boolean
 }) {
   const [outlineMarkdown, setOutlineMarkdown] = useState(() => useEditorStore.getState().content)
   useEffect(() => {
@@ -46,12 +59,13 @@ const MarkdownOutlineAside = memo(function MarkdownOutlineAside({
     <div
       className="flex flex-col min-h-0 shrink-0 overflow-hidden"
       style={{
-        width: 220,
+        width,
+        transition: resizing ? 'none' : 'width 140ms cubic-bezier(0.22, 1, 0.36, 1)',
         borderRight: '1px solid var(--border-subtle)',
         background: 'var(--bg-panel)',
       }}
     >
-      <MdOutlinePanel content={outlineMarkdown} onPick={onPick} />
+      <MdOutlinePanel content={outlineMarkdown} onPick={onPick} activeId={activeId} onClose={onClose} />
     </div>
   )
 })
@@ -63,7 +77,6 @@ function basename(filePath: string): string {
 export function MarkdownEditor() {
   const markdownEditSurface = useEditorStore((s) => s.markdownEditSurface)
   const content = useEditorStore((s) => s.content)
-  const isDirty = useEditorStore((s) => s.isDirty)
   const setMarkdownEditSurface = useEditorStore((s) => s.setMarkdownEditSurface)
   const setDocumentScrollTop = useEditorStore((s) => s.setDocumentScrollTop)
   const setContent = useEditorStore((s) => s.setContent)
@@ -72,10 +85,6 @@ export function MarkdownEditor() {
   const readingPreferences = useSettingsStore((s) => s.readingPreferences)
 
   const currentFile = useFileStore((s) => s.currentFile)
-  const currentFileName = useFileStore((s) => {
-    const f = s.files.find((x) => x.path === s.currentFile)
-    return f?.name ?? null
-  })
   const activeDocKey = currentFile ? normalizeDocumentPath(currentFile) : '__untitled__'
   const savedSnapshotContent = useEditorStore((s) => {
     const key = s.activeDocumentPath
@@ -116,10 +125,20 @@ export function MarkdownEditor() {
     error: null,
   }
 
+  const outlineWidth = useLayoutStore((s) => s.outlineWidth)
+  const setOutlineWidth = useLayoutStore((s) => s.setOutlineWidth)
   const [outlineOpen, setOutlineOpen] = useState(false)
+  const [activeOutlineId, setActiveOutlineId] = useState<string | null>(null)
+  const [outlineResizing, setOutlineResizing] = useState(false)
+  const [wysiwygMounted, setWysiwygMounted] = useState(() => markdownEditSurface === 'wysiwyg')
+  const [sourceMounted, setSourceMounted] = useState(() => markdownEditSurface === 'source')
+  const outlineDragStartRef = useRef(outlineWidth)
+  const outlineCollapsedInDragRef = useRef(false)
   const wysiwygScrollRef = useRef<HTMLDivElement>(null)
   const sourceEditorViewRef = useRef<EditorView | null>(null)
   const gitRequestSeqRef = useRef(0)
+  const fileRequestSeqRef = useRef(0)
+  const applyingHunkRef = useRef(false)
   const [wysiwygOutlineTarget, setWysiwygOutlineTarget] = useState<{
     level: number
     text: string
@@ -227,6 +246,7 @@ export function MarkdownEditor() {
           error?: string
         }
         if (!openRes?.success || !openRes.data) return
+        const requestSeq = ++fileRequestSeqRef.current
         const targetPath = openRes.data
         setCompareBaseline(docKeyForStore, {
           kind: 'file',
@@ -238,6 +258,7 @@ export function MarkdownEditor() {
         })
         try {
           const readRes = await window.electronAPI.file.readText(targetPath)
+          if (requestSeq !== fileRequestSeqRef.current) return
           if (readRes?.success && readRes.data) {
             setCompareBaseline(docKeyForStore, {
               kind: 'file',
@@ -258,6 +279,7 @@ export function MarkdownEditor() {
             })
           }
         } catch (err) {
+          if (requestSeq !== fileRequestSeqRef.current) return
           setCompareBaseline(docKeyForStore, {
             kind: 'file',
             label: basename(targetPath),
@@ -270,6 +292,7 @@ export function MarkdownEditor() {
         return
       }
 
+      fileRequestSeqRef.current += 1
       setCompareBaseline(docKeyForStore, {
         kind,
         label: REVISION_BASELINE_LABEL[kind],
@@ -295,29 +318,48 @@ export function MarkdownEditor() {
     sourceEditorViewRef.current = view
   }, [])
 
+  const captureActiveSurfaceScroll = useCallback(() => {
+    if (compareMode) return
+    const scrollElement =
+      markdownEditSurface === 'wysiwyg'
+        ? wysiwygScrollRef.current
+        : sourceEditorViewRef.current?.scrollDOM
+    if (scrollElement) {
+      setDocumentScrollTop(scrollElement.scrollTop, editorScrollRatio(scrollElement))
+    }
+  }, [compareMode, markdownEditSurface, setDocumentScrollTop])
+
   const switchMarkdownSurface = useCallback(
     (surface: 'wysiwyg' | 'source') => {
-      if (compareMode) setCompareMode(docKeyForStore, false)
-      if (surface === markdownEditSurface && !compareMode) return
-      const scrollElement =
-        markdownEditSurface === 'wysiwyg'
-          ? wysiwygScrollRef.current
-          : sourceEditorViewRef.current?.scrollDOM
-      if (scrollElement) {
-        setDocumentScrollTop(scrollElement.scrollTop, editorScrollRatio(scrollElement))
+      flushPendingEditorDraft()
+      if (!compareMode) {
+        if (surface === markdownEditSurface) return
+        captureActiveSurfaceScroll()
+      } else {
+        setCompareMode(docKeyForStore, false)
       }
       setMarkdownEditSurface(surface)
     },
-    [compareMode, docKeyForStore, markdownEditSurface, setCompareMode, setDocumentScrollTop, setMarkdownEditSurface],
+    [captureActiveSurfaceScroll, compareMode, docKeyForStore, markdownEditSurface, setCompareMode, setMarkdownEditSurface],
   )
 
   useEffect(() => {
     setOutlineOpen(false)
+    setActiveOutlineId(null)
     setWysiwygOutlineTarget(null)
+    setWysiwygMounted(markdownEditSurface === 'wysiwyg')
+    setSourceMounted(markdownEditSurface === 'source')
   }, [currentFile])
+
+  useEffect(() => {
+    if (compareMode) return
+    if (markdownEditSurface === 'wysiwyg') setWysiwygMounted(true)
+    if (markdownEditSurface === 'source') setSourceMounted(true)
+  }, [compareMode, markdownEditSurface])
 
   const onOutlinePick = useCallback(
     (item: MdOutlineItem) => {
+      setActiveOutlineId(item.id)
       if (compareMode) setCompareMode(docKeyForStore, false)
       if (markdownEditSurface === 'wysiwyg') {
         setWysiwygOutlineTarget({
@@ -378,6 +420,72 @@ export function MarkdownEditor() {
     [content, docKeyForStore, revertFromCompare, setContent, syncDirtyAfterRevert],
   )
 
+  const handleApplyToBaseline = useCallback(
+    async (hunk: DiffHunk) => {
+      if (applyingHunkRef.current || !window.electronAPI?.file?.write) return
+      const latestDoc = useRevisionStore.getState().documents[activeDocKey]
+      const latestBaseline = latestDoc?.compareBaseline ?? resolvedCompareBaseline
+      if (
+        latestBaseline.kind !== 'file' ||
+        !latestBaseline.filePath ||
+        latestBaseline.content === null
+      ) {
+        return
+      }
+      const targetPath = latestBaseline.filePath
+      const normalizedTarget = normalizeDocumentPath(targetPath)
+      if (
+        normalizedTarget === activeDocKey ||
+        Boolean(useEditorStore.getState().documentSessions[normalizedTarget])
+      ) {
+        setCompareBaseline(docKeyForStore, {
+          ...latestBaseline,
+          error: '该文件正在当前窗口中打开，请先切换或关闭后再写入',
+        })
+        return
+      }
+      applyingHunkRef.current = true
+      try {
+        const nextBaseline = applyHunkToBaseline(latestBaseline.content, hunk)
+        const res = await window.electronAPI.file.write(targetPath, nextBaseline)
+        const afterDoc = useRevisionStore.getState().documents[activeDocKey]
+        if (
+          afterDoc?.compareBaseline.kind !== 'file' ||
+          afterDoc.compareBaseline.filePath !== targetPath
+        ) {
+          return
+        }
+        if (res?.success) {
+          setCompareBaseline(docKeyForStore, {
+            ...afterDoc.compareBaseline,
+            content: nextBaseline,
+            loading: false,
+            error: null,
+          })
+        } else {
+          setCompareBaseline(docKeyForStore, {
+            ...afterDoc.compareBaseline,
+            error: res?.error ?? '写入对比文件失败',
+          })
+        }
+      } catch (err) {
+        const afterDoc = useRevisionStore.getState().documents[activeDocKey]
+        if (
+          afterDoc?.compareBaseline.kind === 'file' &&
+          afterDoc.compareBaseline.filePath === targetPath
+        ) {
+          setCompareBaseline(docKeyForStore, {
+            ...afterDoc.compareBaseline,
+            error: err instanceof Error ? err.message : '写入对比文件失败',
+          })
+        }
+      } finally {
+        applyingHunkRef.current = false
+      }
+    },
+    [activeDocKey, docKeyForStore, resolvedCompareBaseline, setCompareBaseline],
+  )
+
   const tabBtn = (active: boolean) =>
     `px-2 py-1 rounded-[var(--radius-sm)] text-app-sm border-0 cursor-pointer font-[var(--font-ui)] ${
       active
@@ -408,30 +516,13 @@ export function MarkdownEditor() {
           flexWrap: 'wrap',
         }}
       >
-        {currentFileName && (
-          <span
-            style={{
-              fontFamily: 'var(--font-ui)',
-              fontSize: 13.5,
-              color: 'var(--accent)',
-              marginRight: 2,
-              maxWidth: 180,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-            title={currentFile ?? undefined}
-          >
-            {currentFileName}{isDirty ? ' *' : ''}
-          </span>
-        )}
         <div className="flux-segmented-pill">
           <button
             type="button"
             className={`flux-segmented-btn ${!compareMode && markdownEditSurface === 'wysiwyg' ? 'is-active' : ''}`}
             onClick={() => switchMarkdownSurface('wysiwyg')}
           >
-            编辑
+            预览
           </button>
           <button
             type="button"
@@ -443,13 +534,25 @@ export function MarkdownEditor() {
           <button
             type="button"
             className={`flux-segmented-btn ${compareMode ? 'is-active' : ''}`}
-            onClick={() => setCompareMode(docKeyForStore, true)}
+            onClick={() => {
+              flushPendingEditorDraft()
+              captureActiveSurfaceScroll()
+              setCompareMode(docKeyForStore, true)
+            }}
           >
             对比
           </button>
         </div>
-        <button type="button" className={tabBtn(outlineOpen)} onClick={() => setOutlineOpen((o) => !o)}>
-          大纲
+        <span className="flux-toolbar-divider" aria-hidden="true" />
+        <button
+          type="button"
+          className={`${tabBtn(outlineOpen)} inline-flex items-center gap-1.5`}
+          aria-pressed={outlineOpen}
+          title={outlineOpen ? '隐藏大纲' : '显示大纲'}
+          onClick={() => setOutlineOpen((o) => !o)}
+        >
+          <ListTree size={15} aria-hidden="true" />
+          <span>大纲</span>
         </button>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto' }}>
@@ -533,9 +636,41 @@ export function MarkdownEditor() {
       )}
 
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row', overflow: 'hidden' }}>
-        {outlineOpen && <MarkdownOutlineAside onPick={onOutlinePick} />}
+        {outlineOpen && (
+          <>
+            <MarkdownOutlineAside
+              onPick={onOutlinePick}
+              onClose={() => setOutlineOpen(false)}
+              activeId={activeOutlineId}
+              width={outlineWidth}
+              resizing={outlineResizing}
+            />
+            <VerticalResizeHandle
+              onResizeStart={() => {
+                outlineCollapsedInDragRef.current = false
+                setOutlineResizing(true)
+                outlineDragStartRef.current = useLayoutStore.getState().outlineWidth
+              }}
+              onResize={(dx) => {
+                if (outlineCollapsedInDragRef.current) return
+                const nextWidth = outlineDragStartRef.current + dx
+                if (nextWidth < OUTLINE_COLLAPSE_THRESHOLD_PX) {
+                  outlineCollapsedInDragRef.current = true
+                  setOutlineOpen(false)
+                  setOutlineResizing(false)
+                  return
+                }
+                setOutlineWidth(nextWidth)
+              }}
+              onResizeEnd={() => {
+                outlineCollapsedInDragRef.current = false
+                setOutlineResizing(false)
+              }}
+            />
+          </>
+        )}
         <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-          {compareMode ? (
+          {compareMode && (
             <CompareView
               baseline={resolvedCompareBaseline}
               currentContent={content}
@@ -545,15 +680,17 @@ export function MarkdownEditor() {
               onChangeLayout={(layout) => setDiffLayout(docKeyForStore, layout)}
               onToggleOnlyChanges={() => setOnlyChanges(docKeyForStore, !onlyChanges)}
               onRevertHunk={handleRevertFromCompare}
+              onApplyToBaseline={handleApplyToBaseline}
             />
-          ) : markdownEditSurface === 'wysiwyg' ? (
+          )}
+          {wysiwygMounted && (
             <div
               ref={wysiwygScrollRef}
-              className="flux-scroll"
+              className="flux-scroll flux-wysiwyg-scroll"
               style={{
                 flex: 1,
                 minHeight: 0,
-                overflow: 'auto',
+                display: !compareMode && markdownEditSurface === 'wysiwyg' ? 'block' : 'none',
               }}
             >
               <MdWysiwygEditor
@@ -563,12 +700,23 @@ export function MarkdownEditor() {
                 contentZoom={contentZoom}
                 codeFontSize={readingPreferences.codeFontSize}
                 outlineTarget={wysiwygOutlineTarget}
+                active={!compareMode && markdownEditSurface === 'wysiwyg'}
               />
             </div>
-          ) : (
-            <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+          )}
+          {sourceMounted && (
+            <div
+              style={{
+                flex: 1,
+                minHeight: 0,
+                overflow: 'hidden',
+                display: !compareMode && markdownEditSurface === 'source' ? 'flex' : 'none',
+                flexDirection: 'column',
+              }}
+            >
               <StableEditorPane
                 hideFileBar
+                active={!compareMode && markdownEditSurface === 'source'}
                 onEditorViewChange={handleSourceEditorViewChange}
               />
             </div>

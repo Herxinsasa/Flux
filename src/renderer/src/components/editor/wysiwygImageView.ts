@@ -34,8 +34,9 @@ export function resolveWysiwygImageSource(baseFilePath: string | null, source: s
     return absolutePath ? window.electronAPI.media.toLocalUrl(absolutePath) : ''
   }
   if (/^[a-z][a-z0-9+.-]*:/i.test(src) && !/^file:/i.test(src)) return ''
-  if (!baseFilePath) return ''
-  const absolutePath = resolvePathFromBase(baseFilePath, src)
+  const isFileUrl = /^file:/i.test(src)
+  if (!baseFilePath && !isFileUrl) return ''
+  const absolutePath = resolvePathFromBase(baseFilePath ?? src, src)
   return absolutePath ? window.electronAPI.media.toLocalUrl(absolutePath) : ''
 }
 

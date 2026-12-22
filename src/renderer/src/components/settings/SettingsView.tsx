@@ -15,11 +15,7 @@ import {
   trustedProviderModelOptions,
 } from '../../config/providerModels'
 import { SettingsToast, type SettingsToastState } from './SettingsToast'
-import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
-
-/* ═══════════════════════════════════════════════════════════════════ */
-/*  SettingsView — pixel-exact Pencil kcjFC replica                     */
-/* ═══════════════════════════════════════════════════════════════════ */
+import { ArrowLeft, Check, ChevronDown, ChevronRight, Eye, EyeOff, RefreshCw } from 'lucide-react'
 
 interface SettingsViewProps {
   onBack: () => void
@@ -93,10 +89,8 @@ export function SettingsView({ onBack }: SettingsViewProps) {
 
   const { testConnection, save, load, testingId } = useProvider()
 
-  /** Catalog state */
   const [catalog, setCatalog] = useState<ProvidersCatalog | null>(null)
 
-  /** 仅允许一条供应商；列表恒为 0 或 1 条 */
   const activeProvider = providers[0] ?? null
   const isTesting = testingId !== null
 
@@ -126,7 +120,6 @@ export function SettingsView({ onBack }: SettingsViewProps) {
     setPersistedModelsTrusted(false)
   }, [])
 
-  // Load catalog
   useEffect(() => {
     const loadCatalog = async () => {
       try {
@@ -141,12 +134,10 @@ export function SettingsView({ onBack }: SettingsViewProps) {
     void loadCatalog()
   }, [])
 
-  // Load + populate from active provider
   useEffect(() => {
     void load()
   }, [load])
 
-  /** 同步表单：存在已保存的一条供应商时整表替换；切换预设类型且清空列表时用预设默认值 */
   useEffect(() => {
     const sid = activeProvider?.id ?? null
     const becameNoSelection =
@@ -194,7 +185,6 @@ export function SettingsView({ onBack }: SettingsViewProps) {
   )
 
   const currentPreset = PROVIDER_PRESETS[presetKey]
-  const showProtocolSelector = true
   const selectedProviderType: Provider['type'] = customProviderType
   const selectedProviderName = currentPreset.label
   const modelOptionsKey = providerModelOptionsKey(presetKey, selectedProviderType, baseUrl)
@@ -202,23 +192,20 @@ export function SettingsView({ onBack }: SettingsViewProps) {
     providerModelOptions,
     modelOptionsKey,
     persistedModelsTrusted,
-  )
-    .filter((modelId) => !isRetiredModelSuggestion(modelId))
+  ).filter((modelId) => !isRetiredModelSuggestion(modelId))
 
   const modelOptions = useMemo(() => {
     if (remoteModels.length > 0) return mergeCurrentModelOption(model, remoteModels)
     if (persistedModels.length > 0) return mergeCurrentModelOption(model, persistedModels)
-    // 如果有 catalog，优先使用 catalog 中的模型
     if (catalog && ['anthropic', 'openai', 'deepseek', 'kimi', 'glm', 'qwen'].includes(presetKey)) {
       const provider = catalog.providers.find((p) => p.id === presetKey)
       if (provider) {
         const catalogModels = provider.models
           .filter((m) => m.status === 'active' && !isRetiredModelSuggestion(m.id))
-            .map((m) => m.id)
+          .map((m) => m.id)
         return mergeCurrentModelOption(model, catalogModels)
       }
     }
-    // 回退到原有的 providerModels 逻辑
     const modelScopedProvider: Provider | null =
       presetKey === 'custom'
         ? {
@@ -370,327 +357,318 @@ export function SettingsView({ onBack }: SettingsViewProps) {
 
   return (
     <>
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        background: 'var(--bg-primary)',
-      }}
-    >
-      <header
-        className="flex items-center gap-3 shrink-0 border-b border-[var(--border-subtle)]"
-        style={{ padding: '20px 24px' }}
-      >
-        <button
-          type="button"
-          onClick={onBack}
-          className="flex items-center gap-1 rounded-[var(--radius-sm)] bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:bg-[var(--hover)] hover:border-[var(--border-visible)] transition-colors"
-          style={{ padding: '8px 14px', fontSize: 14, fontFamily: 'var(--font-ui)', cursor: 'pointer' }}
-        >
-          返回
-        </button>
-        <h1
-          style={{
-            fontSize: 17,
-            fontWeight: 600,
-            fontFamily: 'var(--font-ui)',
-            color: 'var(--text-primary)',
-            margin: 0,
-            flex: 1,
-            minWidth: 0,
-          }}
-        >
-          设置
-        </h1>
-      </header>
+      <div className="flux-settings-page">
+        <header className="flux-settings-header">
+          <button type="button" onClick={onBack} className="flux-settings-back-btn">
+            <ArrowLeft size={15} aria-hidden="true" />
+            <span>返回</span>
+          </button>
+          <h1 className="flux-settings-title">设置</h1>
+        </header>
 
-      <div className="flux-scroll flux-settings-surface" style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
-        <div
-          style={{
-            margin: '0 auto',
-            maxWidth: 560,
-            width: '100%',
-            boxSizing: 'border-box',
-            padding: '32px 24px 48px',
-          }}
-        >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
-
-          {/* ── 1. AI 提供商（预设类型） ── */}
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 600, fontFamily: 'var(--font-ui)', color: 'var(--text-primary)', marginBottom: 8 }}>
-              供应商
-            </div>
-            <div style={{ position: 'relative' }}>
-              <button
-                type="button"
-                onClick={() => setPresetOpen(!presetOpen)}
-                className="flux-dropdown-trigger"
-              >
-                <span style={{ fontFamily: 'var(--font-ui)', fontSize: 14, fontWeight: 400, color: 'var(--text-primary)' }}>
-                  {currentPreset.label}
-                </span>
-                <ChevronDown size={16} aria-hidden />
-              </button>
-              {presetOpen && (
-                <>
-                  <div style={{ position: 'fixed', inset: 0, zIndex: 49 }} onClick={() => setPresetOpen(false)} />
-                  <div className="context-menu flux-scroll" style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 50, marginTop: 4, maxHeight: 280, overflowY: 'auto' }}>
-                    {Object.entries(PROVIDER_PRESETS).map(([k, v]) => (
-                      <div key={k} className="context-menu-item" onClick={() => handlePresetSelect(k)}
-                        style={{ fontWeight: k === presetKey ? 600 : 400 }}>
-                        {v.label}
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-
-          {showProtocolSelector && (
+        <div className="flux-scroll flux-settings-surface">
+          <div className="flux-settings-container">
             <div>
-              <div style={{ fontSize: 14, fontWeight: 600, fontFamily: 'var(--font-ui)', color: 'var(--text-primary)', marginBottom: 8 }}>
-                协议类型
+              <div className="flux-settings-section-header">
+                <span>AI 服务配置</span>
               </div>
-              <div style={{ position: 'relative' }}>
-                <button
-                  type="button"
-                  onClick={() => setProtocolOpen(!protocolOpen)}
-                  className="flux-dropdown-trigger"
-                >
-                  <span style={{ fontFamily: 'var(--font-ui)', fontSize: 14, fontWeight: 400, color: 'var(--text-primary)' }}>
-                    {getProtocolLabel(customProviderType)}
-                  </span>
-                  <ChevronDown size={16} aria-hidden />
-                </button>
 
-                {protocolOpen && (
-                  <>
-                    <div style={{ position: 'fixed', inset: 0, zIndex: 49 }} onClick={() => setProtocolOpen(false)} />
-                    <div className="context-menu flux-scroll" style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 50, marginTop: 4, maxHeight: 240, overflowY: 'auto' }}>
-                      {CUSTOM_PROTOCOL_OPTIONS.map((opt) => (
-                        <div
-                          key={opt.value}
-                          className="context-menu-item"
-                          onClick={() => {
-                            setCustomProviderType(opt.value)
-                            invalidateRemoteModels()
-                            setProtocolOpen(false)
-                            setDirty(true)
-                          }}
-                          style={{
-                            fontWeight: customProviderType === opt.value ? 600 : 400,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 10,
-                          }}
-                        >
-                          <span>{opt.label}</span>
-                          <span style={{ fontFamily: 'var(--font-ui)', fontSize: 12, color: 'var(--text-tertiary)' }}>
-                            {opt.endpointHint}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* ── 2. API Key（可编辑） ── */}
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 600, fontFamily: 'var(--font-ui)', color: 'var(--text-primary)', marginBottom: 8 }}>
-              API Key
-            </div>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '12px 14px',
-                borderRadius: 8,
-                background: 'var(--bg-card)',
-                border: '1px solid var(--settings-stroke, var(--border-subtle))',
-              }}
-            >
-              <input
-                type={showKey ? 'text' : 'password'}
-                value={apiKey}
-                onChange={(e) => {
-                  setApiKey(e.target.value)
-                  invalidateRemoteModels()
-                  setDirty(true)
-                }}
-                placeholder="粘贴或输入 API Key（已保存的密钥可在此覆盖）"
-                autoComplete="off"
-                spellCheck={false}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  background: 'transparent',
-                  border: 'none',
-                  outline: 'none',
-                  fontFamily: 'var(--font-ui)',
-                  fontSize: 14,
-                  fontWeight: 400,
-                  color: 'var(--text-primary)',
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => setShowKey(!showKey)}
-                title={showKey ? '隐藏密钥' : '显示密钥'}
-                className="flex shrink-0 items-center justify-center rounded-[var(--radius-sm)] p-1.5 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--hover)] transition-colors"
-                style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}
-              >
-                {showKey ? (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                    <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94" />
-                    <path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19" />
-                    <path d="M1 1l22 22" />
-                  </svg>
-                ) : (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* ── 3. Base URL ── */}
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 600, fontFamily: 'var(--font-ui)', color: 'var(--text-primary)', marginBottom: 8 }}>
-              请求地址
-            </div>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                padding: '12px 14px',
-                borderRadius: 8,
-                background: 'var(--bg-card)',
-                border: '1px solid var(--settings-stroke, var(--border-subtle))',
-              }}
-            >
-              <input
-                value={baseUrl}
-                onChange={(e) => {
-                  setBaseUrl(e.target.value)
-                  invalidateRemoteModels()
-                  setDirty(true)
-                }}
-                placeholder={defaultBaseUrlForType(selectedProviderType, currentPreset.baseUrl) || 'https://'}
-                style={{
-                  width: '100%',
-                  minWidth: 0,
-                  background: 'transparent',
-                  border: 'none',
-                  outline: 'none',
-                  fontFamily: 'var(--font-ui)',
-                  fontSize: 14,
-                  color: 'var(--text-secondary)',
-                }}
-              />
-            </div>
-          </div>
-
-          {/* ── 4. 默认模型 ── */}
-          <div>
-            <div className="flux-settings-label-row">
-              <span>默认模型</span>
-              <button type="button" className="flux-settings-icon-btn" title="获取模型列表" disabled={refreshingModels} onClick={() => void refreshModels()}>
-                <RefreshCw size={16} className={refreshingModels ? 'spin' : undefined} aria-hidden />
-              </button>
-            </div>
-            <div style={{ position: 'relative' }}>
-              <div className="flux-model-combobox">
-                <input
-                  value={model}
-                  placeholder={displayModel}
-                  onChange={(event) => {
-                    setModel(event.target.value)
-                    setDirty(true)
-                  }}
-                  aria-label="默认模型"
-                  spellCheck={false}
-                />
-                <button type="button" title="选择模型" onClick={() => setModelOpen((value) => !value)}>
-                  <ChevronDown size={16} aria-hidden />
-                </button>
-              </div>
-              {modelOpen && (
-                <>
-                  <div style={{ position: 'fixed', inset: 0, zIndex: 49 }} onClick={() => setModelOpen(false)} />
-                  <div
-                    className="context-menu flux-scroll"
-                    style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 50, marginTop: 4, maxHeight: 240, overflowY: 'auto' }}
-                  >
-                    {modelOptions.map((m) => (
-                      <div
-                        key={m}
-                        className="context-menu-item"
+              <div className="flux-settings-card">
+                {/* Row 1: Provider + Protocol side by side */}
+                <div className="flux-settings-grid-2">
+                  <div className="flux-settings-field">
+                    <span className="flux-settings-label">供应商</span>
+                    <div className="flux-settings-select-wrap">
+                      <button
+                        type="button"
+                        aria-haspopup="listbox"
+                        aria-expanded={presetOpen}
                         onClick={() => {
-                          setModel(m)
+                          setProtocolOpen(false)
                           setModelOpen(false)
+                          setPresetOpen((o) => !o)
+                        }}
+                        className={`flux-settings-select ${presetOpen ? 'is-open' : ''}`}
+                      >
+                        <span className="truncate">{currentPreset.label}</span>
+                        <ChevronDown
+                          size={15}
+                          className={`flux-settings-chevron ${presetOpen ? 'is-open' : ''}`}
+                          aria-hidden="true"
+                        />
+                      </button>
+                      {presetOpen && (
+                        <>
+                          <div className="flux-settings-backdrop" onClick={() => setPresetOpen(false)} />
+                          <div className="flux-rounded-popover flux-settings-popover flux-scroll" role="listbox">
+                            {Object.entries(PROVIDER_PRESETS).map(([k, v]) => {
+                              const selected = k === presetKey
+                              return (
+                                <button
+                                  type="button"
+                                  key={k}
+                                  role="option"
+                                  aria-selected={selected}
+                                  className={`flux-rounded-popover-item ${selected ? 'is-selected' : ''}`}
+                                  onClick={() => handlePresetSelect(k)}
+                                >
+                                  <span className="truncate">{v.label}</span>
+                                  {selected && <Check size={14} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flux-settings-field">
+                    <span className="flux-settings-label">协议类型</span>
+                    <div className="flux-settings-select-wrap">
+                      <button
+                        type="button"
+                        aria-haspopup="listbox"
+                        aria-expanded={protocolOpen}
+                        onClick={() => {
+                          setPresetOpen(false)
+                          setModelOpen(false)
+                          setProtocolOpen((o) => !o)
+                        }}
+                        className={`flux-settings-select ${protocolOpen ? 'is-open' : ''}`}
+                      >
+                        <span className="truncate">{getProtocolLabel(customProviderType)}</span>
+                        <ChevronDown
+                          size={15}
+                          className={`flux-settings-chevron ${protocolOpen ? 'is-open' : ''}`}
+                          aria-hidden="true"
+                        />
+                      </button>
+                      {protocolOpen && (
+                        <>
+                          <div className="flux-settings-backdrop" onClick={() => setProtocolOpen(false)} />
+                          <div className="flux-rounded-popover flux-settings-popover flux-scroll" role="listbox">
+                            {CUSTOM_PROTOCOL_OPTIONS.map((opt) => {
+                              const selected = customProviderType === opt.value
+                              return (
+                                <button
+                                  type="button"
+                                  key={opt.value}
+                                  role="option"
+                                  aria-selected={selected}
+                                  className={`flux-rounded-popover-item ${selected ? 'is-selected' : ''}`}
+                                  onClick={() => {
+                                    setCustomProviderType(opt.value)
+                                    invalidateRemoteModels()
+                                    setProtocolOpen(false)
+                                    setDirty(true)
+                                  }}
+                                >
+                                  <span className="truncate">{opt.label}</span>
+                                  <span className="flux-settings-option-hint">{opt.endpointHint}</span>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Row 2: API Key */}
+                <div className="flux-settings-field">
+                  <span className="flux-settings-label">API Key</span>
+                  <div className="flux-settings-control">
+                    <input
+                      type={showKey ? 'text' : 'password'}
+                      value={apiKey}
+                      onChange={(e) => {
+                        setApiKey(e.target.value)
+                        invalidateRemoteModels()
+                        setDirty(true)
+                      }}
+                      placeholder="粘贴或输入 API Key（已保存的密钥可在此覆盖）"
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="flux-settings-input flux-settings-input--mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowKey((v) => !v)}
+                      title={showKey ? '隐藏密钥' : '显示密钥'}
+                      className="flux-settings-icon-btn"
+                    >
+                      {showKey ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Row 3: Base URL */}
+                <div className="flux-settings-field">
+                  <span className="flux-settings-label">请求地址</span>
+                  <div className="flux-settings-control">
+                    <input
+                      value={baseUrl}
+                      onChange={(e) => {
+                        setBaseUrl(e.target.value)
+                        invalidateRemoteModels()
+                        setDirty(true)
+                      }}
+                      placeholder={defaultBaseUrlForType(selectedProviderType, currentPreset.baseUrl) || 'https://'}
+                      spellCheck={false}
+                      className="flux-settings-input flux-settings-input--mono"
+                    />
+                  </div>
+                </div>
+
+                {/* Row 4: Model combobox */}
+                <div className="flux-settings-field">
+                  <div className="flux-settings-label-row">
+                    <span className="flux-settings-label">默认模型</span>
+                    <button
+                      type="button"
+                      className="flux-settings-icon-btn"
+                      title="获取模型列表"
+                      disabled={refreshingModels}
+                      onClick={() => void refreshModels()}
+                    >
+                      <RefreshCw size={14} className={refreshingModels ? 'spin' : undefined} aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="flux-settings-select-wrap">
+                    <div className={`flux-settings-control flux-settings-combobox ${modelOpen ? 'is-open' : ''}`}>
+                      <input
+                        value={model}
+                        placeholder={displayModel}
+                        onChange={(event) => {
+                          setModel(event.target.value)
                           setDirty(true)
                         }}
-                        style={{ fontWeight: m === model ? 600 : 400, fontFamily: 'var(--font-ui)', fontSize: 13 }}
+                        aria-label="默认模型"
+                        spellCheck={false}
+                        className="flux-settings-input flux-settings-input--mono"
+                      />
+                      <button
+                        type="button"
+                        title="选择模型"
+                        aria-haspopup="listbox"
+                        aria-expanded={modelOpen}
+                        className="flux-settings-icon-btn"
+                        onClick={() => {
+                          setPresetOpen(false)
+                          setProtocolOpen(false)
+                          setModelOpen((value) => !value)
+                        }}
                       >
-                        {m}
-                      </div>
-                    ))}
+                        <ChevronDown
+                          size={15}
+                          className={`flux-settings-chevron ${modelOpen ? 'is-open' : ''}`}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    </div>
+                    {modelOpen && (
+                      <>
+                        <div className="flux-settings-backdrop" onClick={() => setModelOpen(false)} />
+                        <div className="flux-rounded-popover flux-settings-popover flux-scroll" role="listbox">
+                          {modelOptions.map((m) => {
+                            const selected = m === model
+                            return (
+                              <button
+                                type="button"
+                                key={m}
+                                role="option"
+                                aria-selected={selected}
+                                className={`flux-rounded-popover-item flux-settings-model-item ${selected ? 'is-selected' : ''}`}
+                                onClick={() => {
+                                  setModel(m)
+                                  setModelOpen(false)
+                                  setDirty(true)
+                                }}
+                              >
+                                <span className="truncate">{m}</span>
+                                {selected && <Check size={14} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </>
+                    )}
                   </div>
-                </>
-              )}
-            </div>
-          </div>
+                </div>
 
-          {/* ── 5. 测试 + 保存：同一样式层级，悬浮与侧栏文件一致 ── */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={handleTest}
-              disabled={isTesting}
-              className="flux-btn-secondary"
-            >
-              {isTesting ? '测试中...' : '测试连接'}
-            </button>
-            {/* Test status: padding [10,14], gap 4 */}
-            <button type="button" onClick={handleSave} className="flux-btn-secondary">
-              保存配置
-            </button>
-          </div>
-
-          <section className="flux-settings-advanced">
-            <button type="button" className="flux-settings-advanced-trigger" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen((value) => !value)}>
-              {advancedOpen ? <ChevronDown size={17} /> : <ChevronRight size={17} />}<span>高级设置</span>
-            </button>
-            {advancedOpen && <div className="flux-settings-advanced-body">
-              <div className="flux-settings-advanced-group">
-                <h2>AI 助手</h2>
-                <div className="flux-settings-data-row"><span>本次对话</span><button type="button" onClick={clearCurrentConversation} className="flux-btn-secondary">清空当前对话</button></div>
-              </div>
-              <div className="flux-settings-advanced-group">
-                <h2>系统集成</h2>
-                <div className="flux-settings-data-row">
-                  <span>Markdown/文本/日志默认打开方式</span>
-                  <button type="button" className="flux-btn-secondary" onClick={() => void window.electronAPI.shell.openExternal('ms-settings:defaultapps')}>设为默认应用</button>
+                {/* Actions: secondary test + primary save */}
+                <div className="flux-settings-actions">
+                  <button
+                    type="button"
+                    onClick={handleTest}
+                    disabled={isTesting}
+                    className="flux-settings-btn flux-settings-btn--secondary"
+                  >
+                    {isTesting ? '测试中...' : '测试连接'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSave}
+                    className="flux-settings-btn flux-settings-btn--primary"
+                  >
+                    保存配置
+                  </button>
                 </div>
               </div>
-            </div>}
-          </section>
+            </div>
 
-        </div>
+            {/* Collapsible Advanced card */}
+            <section className="flux-settings-advanced-card">
+              <button
+                type="button"
+                className="flux-settings-advanced-trigger"
+                aria-expanded={advancedOpen}
+                onClick={() => setAdvancedOpen((value) => !value)}
+              >
+                <span>高级设置</span>
+                {advancedOpen ? (
+                  <ChevronDown size={15} className="text-[var(--text-tertiary)]" aria-hidden="true" />
+                ) : (
+                  <ChevronRight size={15} className="text-[var(--text-tertiary)]" aria-hidden="true" />
+                )}
+              </button>
+              {advancedOpen && (
+                <div className="flux-settings-advanced-body">
+                  <div className="flux-settings-advanced-row">
+                    <div>
+                      <div className="flux-settings-advanced-row-title">清空当前对话</div>
+                      <div className="flux-settings-advanced-row-desc">重置本次 AI 会话上下文与压缩摘要</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={clearCurrentConversation}
+                      className="flux-settings-btn flux-settings-btn--small"
+                    >
+                      清空当前对话
+                    </button>
+                  </div>
+                  <div className="flux-settings-advanced-row">
+                    <div>
+                      <div className="flux-settings-advanced-row-title">系统默认应用</div>
+                      <div className="flux-settings-advanced-row-desc">将 Flux 设为 Markdown / 文本 / 日志默认打开方式</div>
+                    </div>
+                    <button
+                      type="button"
+                      className="flux-settings-btn flux-settings-btn--small"
+                      onClick={() => void window.electronAPI.shell.openExternal('ms-settings:defaultapps')}
+                    >
+                      设为默认应用
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+          </div>
         </div>
       </div>
-    </div>
-    <SettingsToast toast={toast} onDismiss={() => setToast(null)} />
+      <SettingsToast toast={toast} onDismiss={() => setToast(null)} />
     </>
   )
 }

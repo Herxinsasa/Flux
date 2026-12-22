@@ -434,7 +434,7 @@ export function ChatInput({
           {quotes.map((q) => (
             <span
               key={q.id}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-[var(--font-ui)] bg-[var(--bg-card)] border border-[var(--border-visible)] text-[var(--accent)] max-w-full"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[12.5px] font-[var(--font-ui)] bg-[var(--bg-card)] border border-[var(--border-visible)] text-[var(--accent)] max-w-full"
             >
               <span className="truncate" title={q.sourceLabel ?? quoteSourceLabel ?? '编辑器'}>
                 @{q.sourceLabel ?? quoteSourceLabel ?? '编辑器'}
@@ -457,7 +457,7 @@ export function ChatInput({
           {skillInvocations.map((name) => (
             <span
               key={name}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-[var(--font-ui)] bg-[var(--bg-card)] border border-[var(--border-visible)] text-[var(--accent)] max-w-full"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[12.5px] font-[var(--font-ui)] bg-[var(--bg-card)] border border-[var(--border-visible)] text-[var(--accent)] max-w-full"
             >
               <span className="truncate" title={name}>
                 /{name}
@@ -479,7 +479,7 @@ export function ChatInput({
           {attachments.map((p) => (
             <span
               key={p}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-[var(--font-ui)] bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)] max-w-full"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[12.5px] font-[var(--font-ui)] bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)] max-w-full"
             >
               <span className="truncate" title={p}>
                 @{p.split(/[/\\]/).pop()}

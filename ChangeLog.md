@@ -20,6 +20,7 @@
 | 对话跟帖 | 回复后可见最新内容 | **`Virtuoso`**：`followOutput`、`alignToBottom`、`increaseViewportBy`；**`useEffect`** 在消息变化时 **`scrollToIndex` 至末尾** |
 | 工作区文件树 | 打开文件夹后目录全展开，信息过载 | **`WorkspaceTreePanel`**：去掉「挂载时收集全部目录 key 并展开」的逻辑；**默认全部折叠**，仅切换/清空工作区时重置展开状态 |
 | 2.0.3 修订/对比/PDF/字体/图标 | 需要 Word 式修订标记、独立 Diff、MD 导出 PDF、全应用圆润字体、更清晰的任务栏与安装包图标及 SVG 折叠箭头 | 新增 `revision-diff.ts`、`revisionStore.ts`、`RevisionSubBar`、`CompareView`、`RoundedDropdown`、`git-service.ts`、`pdf-export-service.ts`；内置 `MiSans-Regular.otf`（`.txt`/UI 走 `MiSans`，代码/`.json`/`.log` 走 `Cascadia Mono + MiSans`）；去重 `foldGutter` 并换 SVG chevron + 圆角胶囊占位；图标脚本 `trim()` + 逐尺寸生成 8 帧 `icon.ico` 并统一 `electron-builder.yml` |
+| 2.0.4 字体/启动/保活切换/设置页/AI 可靠性 | 升级更清爽字体、优化启动与视图切换流畅度、重设计设置页/AI 底部栏/大纲/图标/Tooltip、支持文本对比双向写入并修复缩放裁切与 AI 稳定性缺陷 | 内置 `Inter + HarmonyOS Sans SC + Geist Mono`；Vite 分包 + 懒加载加速首屏；Markdown 预览/源码/对比保活切换并改用视口内直缩字号；支持文本/代码对比与本地文件 `→ 写入`；新增 `MacFileIcons` 与 `FluxTooltipHost`；重设计 `SettingsView`、`ChatContextBar`、`StatusBar` 与 `MdOutlinePanel`；修复 AI 多窗口隔离、取消透传、超时/4xx 重试分类、`write_file` 4K 豁免及增量自动压缩 |
 
 ---
 

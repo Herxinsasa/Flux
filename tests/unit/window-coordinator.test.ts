@@ -327,4 +327,24 @@ describe('window coordinator', () => {
     expect(await creating).toMatchObject({ success: false, code: 'IO_ERROR' })
     expect(windows).toHaveLength(1)
   })
+
+  it('waits for ready-to-show before revealing the window and falls back safely on timeout', async () => {
+    vi.useFakeTimers()
+    try {
+      await coordinator.create({ workspaceRoot: null })
+      expect(windows[0].show).not.toHaveBeenCalled()
+      windows[0].emit('ready-to-show')
+      expect(windows[0].show).toHaveBeenCalledOnce()
+
+      await coordinator.create({ workspaceRoot: null })
+      expect(windows[1].show).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(windows[1].show).toHaveBeenCalledOnce()
+
+      windows[1].emit('ready-to-show')
+      expect(windows[1].show).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

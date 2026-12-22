@@ -10,8 +10,16 @@ const MIGRATION_KEY = 'codeFontMigrationVersion'
 const FONT_MIGRATION_VERSION = 1
 const UI_FONT_MIGRATION_KEY = 'uiFontMigrationVersion'
 const UI_FONT_MIGRATION_VERSION = 1
+const MAPLE_MONO_MIGRATION_KEY = 'mapleMonoMigrationVersion'
+const MAPLE_MONO_MIGRATION_VERSION = 1
+const HARMONY_GEIST_MIGRATION_KEY = 'harmonyGeistMigrationVersion'
+const HARMONY_GEIST_MIGRATION_VERSION = 1
 const LEGACY_UI_FONT_FAMILY = 'Microsoft YaHei'
-const DEFAULT_UI_FONT_FAMILY = 'MiSans'
+const PREVIOUS_UI_FONT_FAMILY = 'MiSans'
+const DEFAULT_UI_FONT_FAMILY = 'Inter'
+const LEGACY_CODE_FONT_FAMILY = 'Cascadia Mono'
+const PREVIOUS_CODE_FONT_FAMILY = 'Maple Mono'
+const DEFAULT_CODE_FONT_FAMILY = 'Geist Mono'
 
 export class AppearanceValidationError extends Error {}
 
@@ -36,7 +44,7 @@ export class AppearanceService {
       revision: this.revision,
       theme: this.store.get('theme') === 'light' ? 'light' : 'dark',
       readingPreferences: this.legacyBodyMapping
-        ? { ...preferences, bodyFontSize: 16 }
+        ? { ...preferences, bodyFontSize: 15 }
         : preferences,
     }
   }
@@ -66,7 +74,7 @@ export class AppearanceService {
       revision: this.revision,
       theme: next.theme,
       readingPreferences: this.legacyBodyMapping
-        ? { ...next.readingPreferences, bodyFontSize: 16 }
+        ? { ...next.readingPreferences, bodyFontSize: 15 }
         : next.readingPreferences,
     }
     for (const listener of this.listeners) listener(snapshot)
@@ -85,24 +93,59 @@ export class AppearanceService {
     let prefsChanged = false
 
     if (needsCodeMigration) {
-      nextPrefs.monoFontFamily = 'Cascadia Mono'
+      if (
+        preferences.monoFontFamily !== PREVIOUS_CODE_FONT_FAMILY &&
+        preferences.monoFontFamily !== DEFAULT_CODE_FONT_FAMILY
+      ) {
+        nextPrefs.monoFontFamily = LEGACY_CODE_FONT_FAMILY
+        prefsChanged = true
+      }
       changes[MIGRATION_KEY] = FONT_MIGRATION_VERSION
-      prefsChanged = true
+    }
+
+    const mapleVersion = this.store.get(MAPLE_MONO_MIGRATION_KEY)
+    const needsMapleMigration =
+      typeof mapleVersion !== 'number' || mapleVersion < MAPLE_MONO_MIGRATION_VERSION
+    if (needsMapleMigration) {
+      if (preferences.monoFontFamily === LEGACY_CODE_FONT_FAMILY) {
+        nextPrefs.monoFontFamily = PREVIOUS_CODE_FONT_FAMILY
+        prefsChanged = true
+      }
+      changes[MAPLE_MONO_MIGRATION_KEY] = MAPLE_MONO_MIGRATION_VERSION
     }
 
     const needsUiMigration = typeof uiVersion !== 'number' || uiVersion < UI_FONT_MIGRATION_VERSION
     if (needsUiMigration) {
       let migratedUi = false
       if (preferences.uiFontFamily === LEGACY_UI_FONT_FAMILY) {
-        nextPrefs.uiFontFamily = DEFAULT_UI_FONT_FAMILY
+        nextPrefs.uiFontFamily = PREVIOUS_UI_FONT_FAMILY
         migratedUi = true
       }
       if (preferences.editorFontFamily === LEGACY_UI_FONT_FAMILY) {
-        nextPrefs.editorFontFamily = DEFAULT_UI_FONT_FAMILY
+        nextPrefs.editorFontFamily = PREVIOUS_UI_FONT_FAMILY
         migratedUi = true
       }
       if (migratedUi) prefsChanged = true
       changes[UI_FONT_MIGRATION_KEY] = UI_FONT_MIGRATION_VERSION
+    }
+
+    const harmonyGeistVersion = this.store.get(HARMONY_GEIST_MIGRATION_KEY)
+    const needsHarmonyGeistMigration =
+      typeof harmonyGeistVersion !== 'number' || harmonyGeistVersion < HARMONY_GEIST_MIGRATION_VERSION
+    if (needsHarmonyGeistMigration) {
+      if (nextPrefs.uiFontFamily === PREVIOUS_UI_FONT_FAMILY) {
+        nextPrefs.uiFontFamily = DEFAULT_UI_FONT_FAMILY
+        prefsChanged = true
+      }
+      if (nextPrefs.editorFontFamily === PREVIOUS_UI_FONT_FAMILY) {
+        nextPrefs.editorFontFamily = DEFAULT_UI_FONT_FAMILY
+        prefsChanged = true
+      }
+      if (nextPrefs.monoFontFamily === PREVIOUS_CODE_FONT_FAMILY) {
+        nextPrefs.monoFontFamily = DEFAULT_CODE_FONT_FAMILY
+        prefsChanged = true
+      }
+      changes[HARMONY_GEIST_MIGRATION_KEY] = HARMONY_GEIST_MIGRATION_VERSION
     }
 
     if (Object.keys(changes).length === 0) return

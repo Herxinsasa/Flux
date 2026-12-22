@@ -2,9 +2,73 @@
 /* Source: Pencil prototypes.pen design variables */
 
 @font-face {
-  font-family: 'MiSans';
-  src: url('../assets/fonts/MiSans-Regular.otf') format('opentype');
+  font-family: 'Inter';
+  src: url('../assets/fonts/Inter-Regular.woff2') format('woff2');
   font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('../assets/fonts/Inter-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('../assets/fonts/Inter-SemiBold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('../assets/fonts/Inter-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'HarmonyOS Sans SC';
+  src: url('../assets/fonts/HarmonyOS_Sans_SC_Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'HarmonyOS Sans SC';
+  src: url('../assets/fonts/HarmonyOS_Sans_SC_Medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'HarmonyOS Sans SC';
+  src: url('../assets/fonts/HarmonyOS_Sans_SC_Bold.ttf') format('truetype');
+  font-weight: 600 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('../assets/fonts/GeistMono-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('../assets/fonts/GeistMono-SemiBold.woff2') format('woff2');
+  font-weight: 600;
   font-style: normal;
   font-display: swap;
 }
@@ -48,8 +112,9 @@
   --selection: #ffffff14;
   --hover: #ffffff08;
 
-  --font-ui: 'MiSans', 'PingFang SC', 'HarmonyOS Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Inter', -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: 'Maple Mono', 'JetBrains Mono', 'SF Mono', 'Cascadia Code', 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Microsoft YaHei UI', 'Fira Code', 'Consolas', monospace;
+  --font-ui: 'Inter', 'HarmonyOS Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', 'HarmonyOS Sans SC', 'JetBrains Mono', 'SF Mono', 'PingFang SC', 'Microsoft YaHei UI', Consolas, monospace;
+  --font-body-size: 15px;
   --font-code-size: 14px;
   --radius-sm: 6px;
   --radius-md: 8px;
@@ -108,24 +173,32 @@
 
 .editor-pane-container[data-editor-mode='markdown'] .cm-editor .cm-scroller {
   font-family: var(--font-mono);
-  font-size: var(--font-code-size);
-  line-height: 1.6;
+  font-size: calc(var(--font-body-size) - 1px);
+  line-height: 1.65;
 }
 
-/* 纯 .txt 保留舒适的 MiSans 无衬线字体；JSON、日志及代码文件使用等宽字体（Cascadia Mono + MiSans 中文回退）。 */
-.editor-pane-container[data-editor-mode='text'] .cm-editor {
+/* 纯 .txt 保留舒适的 Inter + HarmonyOS Sans SC 无衬线字体；JSON、日志及代码文件使用内置等宽字体（Geist Mono + HarmonyOS Sans SC 中文回退）。
+ * 必须同时作用在 .cm-scroller 上，覆盖 CodeMirror 6 运行时注入的 `.cm-scroller { font-family: monospace; line-height: 1.4 }`。 */
+.editor-pane-container[data-editor-mode='text'] .cm-editor,
+.editor-pane-container[data-editor-mode='text'] .cm-editor .cm-scroller {
   font-family: var(--font-editor);
   font-weight: 400;
-  letter-spacing: 0;
+  line-height: 1.75;
+  letter-spacing: 0.012em;
   text-rendering: optimizeLegibility;
 }
 
 .editor-pane-container[data-editor-mode='json'] .cm-editor,
+.editor-pane-container[data-editor-mode='json'] .cm-editor .cm-scroller,
 .editor-pane-container[data-editor-mode='log'] .cm-editor,
-.editor-pane-container[data-editor-mode='text']:not([data-file-ext='txt']):not([data-file-ext='']) .cm-editor {
+.editor-pane-container[data-editor-mode='log'] .cm-editor .cm-scroller,
+.editor-pane-container[data-editor-mode='text']:not([data-file-ext='txt']):not([data-file-ext='']) .cm-editor,
+.editor-pane-container[data-editor-mode='text']:not([data-file-ext='txt']):not([data-file-ext='']) .cm-editor .cm-scroller {
   font-family: var(--font-mono);
   font-weight: 400;
+  line-height: 1.65;
   letter-spacing: 0.01em;
+  font-variant-ligatures: contextual;
   text-rendering: optimizeLegibility;
 }
 
@@ -261,15 +334,15 @@
   scrollbar-color: var(--border-visible) transparent;
 }
 .cm-editor .cm-scroller::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 13px;
+  height: 13px;
 }
 .cm-editor .cm-scroller::-webkit-scrollbar-track {
   background: transparent;
 }
 .cm-editor .cm-scroller::-webkit-scrollbar-thumb {
   background: var(--border-visible);
-  border-radius: 5px;
+  border-radius: 7px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
@@ -286,8 +359,8 @@
 }
 .flux-themed-scroll::-webkit-scrollbar,
 .flux-scroll::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 13px;
+  height: 13px;
 }
 .flux-themed-scroll::-webkit-scrollbar-track,
 .flux-scroll::-webkit-scrollbar-track {
@@ -296,7 +369,7 @@
 .flux-themed-scroll::-webkit-scrollbar-thumb,
 .flux-scroll::-webkit-scrollbar-thumb {
   background: var(--border-visible);
-  border-radius: 5px;
+  border-radius: 7px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
@@ -314,35 +387,347 @@
   background: var(--bg-panel);
 }
 
-/* 设置页：浅色下加强分区描边（仅 .flux-settings-surface 内） */
+/* 设置页：macOS 柔和卡片风格 + 预留滚动槽防挤压 */
+.flux-settings-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg-panel);
+  font-family: var(--font-ui);
+}
+
+.flux-settings-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  padding: 14px 20px;
+  background: var(--bg-primary);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.flux-settings-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.flux-settings-back-btn:hover {
+  background: var(--hover);
+  color: var(--text-primary);
+  border-color: var(--border-visible);
+}
+
+.flux-settings-title {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
 .flux-settings-surface {
-  --settings-stroke: color-mix(in srgb, var(--border-visible) 72%, var(--text-tertiary));
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  background: var(--bg-panel);
 }
-[data-theme='light'] .flux-settings-surface {
-  --settings-stroke: #8795a1;
+
+.flux-settings-container {
+  max-width: 580px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 24px 20px 44px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 }
-.flux-settings-surface .flux-btn-secondary,
-.flux-settings-surface .flux-dropdown-trigger,
-.flux-settings-surface .flux-model-combobox,
-.flux-settings-surface .flux-settings-advanced-body,
-.flux-settings-surface .flux-settings-data-row input[type='number'] {
-  border-color: var(--settings-stroke) !important;
+
+.flux-settings-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 8px 4px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-tertiary);
 }
-.flux-settings-surface .flux-settings-advanced,
-.flux-settings-surface .flux-settings-data-row {
-  border-color: color-mix(in srgb, var(--settings-stroke) 68%, transparent);
+
+.flux-settings-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
 }
-.flux-settings-surface .flux-btn-secondary:hover:not(:disabled),
-.flux-settings-surface .flux-dropdown-trigger:hover {
-  border-color: color-mix(in srgb, var(--settings-stroke) 70%, var(--accent));
+
+[data-theme='light'] .flux-settings-card,
+[data-theme='light'] .flux-settings-advanced-card {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
-.flux-settings-surface .context-menu {
-  border-color: var(--settings-stroke) !important;
+
+.flux-settings-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 12px;
 }
-.flux-settings-surface .flux-btn-secondary {
-  min-height: 40px;
-  padding: 10px 18px;
-  font-size: 14px;
+
+@media (max-width: 560px) {
+  .flux-settings-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.flux-settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.flux-settings-label {
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.flux-settings-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 20px;
+}
+
+.flux-settings-select-wrap {
+  position: relative;
+}
+
+.flux-settings-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 38px;
+  padding: 0 11px 0 12px;
+  border-radius: 9px;
+  background: var(--bg-viewer);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.flux-settings-select:hover {
+  border-color: var(--border-visible);
+}
+
+.flux-settings-select.is-open,
+.flux-settings-select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.flux-settings-chevron {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  transition: transform 150ms ease;
+}
+
+.flux-settings-chevron.is-open {
+  transform: rotate(180deg);
+  color: var(--text-primary);
+}
+
+.flux-settings-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 8px 0 12px;
+  border-radius: 9px;
+  background: var(--bg-viewer);
+  border: 1px solid var(--border-subtle);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.flux-settings-control:hover {
+  border-color: var(--border-visible);
+}
+
+.flux-settings-control:focus-within,
+.flux-settings-control.is-open {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.flux-settings-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 400;
+}
+
+.flux-settings-input--mono {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.flux-settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 210;
+}
+
+.flux-settings-popover {
+  left: 0;
+  right: 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.flux-settings-popover .flux-rounded-popover-item.is-selected {
+  background: var(--selection);
+  font-weight: 500;
+}
+
+.flux-settings-option-hint {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+
+.flux-settings-model-item {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.flux-settings-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 12px;
+  margin-top: 2px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.flux-settings-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 15px;
+  border-radius: 8px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+
+.flux-settings-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.flux-settings-btn--secondary {
+  border: 1px solid var(--border-visible);
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+
+.flux-settings-btn--secondary:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.flux-settings-btn--primary {
+  border: 1px solid transparent;
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.flux-settings-btn--primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.flux-settings-btn--small {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 7px;
+  border: 1px solid var(--border-visible);
+  background: var(--bg-viewer);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+.flux-settings-btn--small:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.flux-settings-advanced-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+  overflow: hidden;
+}
+
+.flux-settings-advanced-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 0;
+}
+
+.flux-settings-advanced-row + .flux-settings-advanced-row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.flux-settings-advanced-row-title {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.flux-settings-advanced-row-desc {
+  margin-top: 2px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--text-tertiary);
 }
 
 /* react-virtuoso 滚动区域（对话、日志等） */
@@ -981,10 +1366,10 @@ svg.lucide {
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: 6px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: calc(var(--font-code-size) + 0.5px);
+  line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -992,7 +1377,7 @@ svg.lucide {
 [data-theme='light'] .markdown-preview .markdown-frontmatter-meta-block {
   background: #f7f7f7;
   border-color: #e5e5e5;
-  color: #777777;
+  color: #57606a;
 }
 
 .markdown-preview .footnotes {
@@ -1789,15 +2174,15 @@ svg.lucide {
 /* ------------------------------------------------------------------ */
 
 .chat-input-container {
-  border-top: 1px solid var(--border-subtle);
-  padding: 12px 14px 12px 14px;
+  border-top: none;
+  padding: 6px 8px 8px 8px;
 }
 
 .chat-input-card {
   display: flex;
   flex-direction: column;
   padding: 8px 10px 6px 12px;
-  border-radius: var(--radius-md);
+  border-radius: 10px;
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   transition: border-color var(--transition-fast);
@@ -2343,25 +2728,17 @@ svg.lucide {
   flex: 0 0 auto;
   color: var(--text-tertiary);
 }
-.flux-settings-label-row {
-  display: flex;
-  min-height: 24px;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
-  color: var(--text-primary);
-  font: 600 14px var(--font-ui);
-}
 .flux-settings-icon-btn {
   display: grid;
   width: 26px;
   height: 26px;
   place-items: center;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   color: var(--text-tertiary);
   background: transparent;
   cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 .flux-settings-icon-btn:hover:not(:disabled) {
   color: var(--text-primary);
@@ -2371,27 +2748,26 @@ svg.lucide {
   opacity: 0.4;
   cursor: default;
 }
-.flux-settings-advanced {
-  border-top: 0;
-  padding-top: 0;
-}
 .flux-settings-advanced-trigger {
   display: flex;
   width: 100%;
   align-items: center;
-  gap: 7px;
-  padding: 8px 0;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 18px;
   border: 0;
   color: var(--text-primary);
   background: transparent;
-  font: 600 14px var(--font-ui);
+  font: 500 13.5px var(--font-ui);
   cursor: pointer;
+  transition: background-color 140ms ease;
+}
+.flux-settings-advanced-trigger:hover {
+  background: var(--hover);
 }
 .flux-settings-advanced-body {
-  margin-top: 4px;
-  padding: 4px 0 0;
-  border: 0;
-  border-radius: 0;
+  padding: 2px 18px 6px;
+  border-top: 1px solid var(--border-subtle);
   background: transparent;
 }
 .flux-settings-advanced-group {
@@ -2497,11 +2873,11 @@ svg.lucide {
   line-height: 1.7;
 }
 
-/* Below 100% the inverse-width layout box is intentionally wider than the viewport.
-   Hide that layout-only overflow while retaining real overflow for enlarged content. */
-.flux-scroll:has(.flux-milkdown-editor[data-zoom-below-one='true']) {
-  overflow-x: hidden;
+.flux-wysiwyg-scroll {
+  overflow: auto;
 }
+
+/* WYSIWYG 内容严格限定在视口宽度内，通过字号缩放避免 CSS zoom + 反比宽度导致左右裁切或伪横滚 */
 
 .flux-milkdown-root .ProseMirror {
   box-sizing: border-box;
@@ -2572,14 +2948,14 @@ svg.lucide {
 /* WYSIWYG frontmatter 区块：Typora 式淡色元数据卡（可编辑），与预览面一致 */
 .flux-milkdown-root .flux-frontmatter-block {
   margin: 0 0 16px;
-  padding: 10px 14px;
+  padding: 11px 15px;
   border: 1px solid var(--border-subtle);
   border-radius: 6px;
   background: var(--bg-card);
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: calc(var(--font-code-size) + 0.5px);
+  line-height: 1.6;
   white-space: pre-wrap;
 }
 
@@ -2596,7 +2972,7 @@ svg.lucide {
 [data-theme='light'] .flux-milkdown-root .flux-frontmatter-block {
   background: #f7f7f7;
   border-color: #e5e5e5;
-  color: #777777;
+  color: #57606a;
 }
 
 /* WYSIWYG mermaid 代码块：图 + 点击后上方显示源码 */
@@ -2621,17 +2997,18 @@ svg.lucide {
 }
 .flux-milkdown-root .flux-mermaid-codeblock .flux-mermaid-preview {
   padding: 14px;
-  display: flex;
-  justify-content: center;
-  overflow: visible;
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
   cursor: pointer;
   min-height: 44px;
-  align-items: center;
   color: var(--text-tertiary);
   font-size: 12px;
 }
 .flux-milkdown-root .flux-mermaid-codeblock .flux-mermaid-preview svg {
   display: block;
+  margin: 0 auto;
   max-width: none;
   height: auto;
   shape-rendering: geometricPrecision;
@@ -3502,10 +3879,11 @@ html, body {
 .flux-segmented-pill {
   display: inline-flex;
   align-items: center;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: #141416;
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .flux-segmented-btn {
@@ -3513,7 +3891,7 @@ html, body {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   font-family: var(--font-ui);
   font-size: 12.5px;
   font-weight: 400;
@@ -3526,10 +3904,26 @@ html, body {
 }
 
 .flux-segmented-btn.is-active {
-  background: var(--popover-bg);
-  color: var(--text-primary);
-  font-weight: 500;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  background: #3f424b;
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+
+[data-theme='light'] .flux-segmented-pill {
+  background: #e7eaf0;
+  border-color: rgba(15, 23, 42, 0.08);
+}
+
+[data-theme='light'] .flux-segmented-btn {
+  color: #57606a;
+}
+
+[data-theme='light'] .flux-segmented-btn.is-active {
+  background: #ffffff;
+  color: #111827;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.05);
 }
 
 .flux-track-switch-btn {
@@ -3624,6 +4018,45 @@ html, body {
   background: var(--popover-bg);
   box-shadow: var(--popover-shadow);
   z-index: 220;
+}
+
+/* Global lightweight tooltip replacing Chromium's heavy-bordered OS title popup */
+.flux-tooltip {
+  position: fixed;
+  z-index: 12000;
+  max-width: 300px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: var(--popover-bg);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  pointer-events: none;
+  user-select: none;
+}
+
+[data-theme='light'] .flux-tooltip {
+  background: #ffffff;
+  color: #24292f;
+  border-color: rgba(15, 23, 42, 0.08);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme='light'] .flux-mac-file-icon {
+  --mac-file-fill: #ffffff;
+  --mac-file-stroke: #cbd5e1;
+  --mac-file-fold: #f1f5f9;
+}
+
+[data-theme='dark'] .flux-mac-file-icon {
+  --mac-file-fill: #2c2c30;
+  --mac-file-stroke: rgba(255, 255, 255, 0.16);
+  --mac-file-fold: #38383d;
 }
 
 .flux-rounded-popover-item {
@@ -3721,7 +4154,7 @@ html, body {
 
 .flux-diff-split-header {
   display: grid;
-  grid-template-columns: 1fr 80px 1fr;
+  grid-template-columns: 1fr 98px 1fr;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text-tertiary);
@@ -3739,7 +4172,7 @@ html, body {
 
 .flux-diff-split-row {
   display: grid;
-  grid-template-columns: 1fr 80px 1fr;
+  grid-template-columns: 1fr 98px 1fr;
   border-bottom: 1px solid var(--border-subtle);
 }
 

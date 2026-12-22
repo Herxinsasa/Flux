@@ -1,5 +1,8 @@
 import { useMemo, useRef, useLayoutEffect, useCallback, useEffect } from 'react'
-import { renderMarkdownForPreview, MERMAID_CLASS } from '../../utils/markdownPreviewRenderer'
+import {
+  renderMarkdownForPreview,
+  MERMAID_CLASS,
+} from '../../utils/markdownPreviewRenderer'
 import {
   isExternalUrl,
   isMarkdownFilePath,
@@ -17,30 +20,6 @@ interface MdPreviewProps {
   scrollRequestKey?: number
   hideEmptyPlaceholder?: boolean
   scrollable?: boolean
-}
-
-/**
- * 兼容 Windows 绝对路径图片写法：![x](F:\\a\\b\\c.png)
- * 统一转成 file:///F:/a/b/c.png，避免 markdown-it 将反斜杠视为转义导致图片失效。
- */
-function normalizeWindowsAbsoluteImageLinks(markdown: string): string {
-  if (!markdown || !markdown.includes('![')) return markdown
-
-  return markdown.replace(
-    /!\[([^\]]*)\]\(([A-Za-z]:\\[^)]+)\)/g,
-    (_full, alt: string, winPathRaw: string) => {
-      const normalizedPath = winPathRaw.replace(/\\/g, '/')
-      const encodedPath = normalizedPath
-        .split('/')
-        .map((seg: string, idx: number) => {
-          // 盘符段保持如 F:
-          if (idx === 0 && /^[A-Za-z]:$/.test(seg)) return seg
-          return encodeURIComponent(seg)
-        })
-        .join('/')
-      return `![${alt}](file:///${encodedPath})`
-    },
-  )
 }
 
 function scrollElementIntoView(container: HTMLElement, target: Element) {
@@ -77,7 +56,7 @@ export function MdPreview({
 
   const html = useMemo(() => {
     if (!content) return ''
-    return renderMarkdownForPreview(normalizeWindowsAbsoluteImageLinks(content), baseFilePath)
+    return renderMarkdownForPreview(content, baseFilePath)
   }, [content, baseFilePath])
 
   // 异步渲染 mermaid 图表：markdown-it 只输出占位容器（code 内保留源码），
@@ -131,7 +110,13 @@ export function MdPreview({
 
       if (href.startsWith('#')) {
         event.preventDefault()
-        const id = decodeURIComponent(href.slice(1))
+        const rawId = href.slice(1)
+        let id = rawId
+        try {
+          id = decodeURIComponent(rawId)
+        } catch {
+          id = rawId
+        }
         const el = wrapRef.current?.querySelector(`#${CSS.escape(id)}`)
         if (el && wrapRef.current) scrollElementIntoView(wrapRef.current, el)
         return

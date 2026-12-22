@@ -1,4 +1,5 @@
 import { renderMarkdownForPreview, MERMAID_CLASS } from './markdownPreviewRenderer'
+import { resetMermaidThemeCache } from '../components/editor/mermaidCodeBlockView'
 
 export interface PreparedPdfHtml {
   html: string
@@ -14,6 +15,7 @@ async function defaultMermaidRender(id: string, source: string): Promise<{ svg: 
     theme: 'default',
     securityLevel: 'strict',
   })
+  resetMermaidThemeCache()
   return mermaid.render(id, source)
 }
 

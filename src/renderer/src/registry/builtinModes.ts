@@ -1,6 +1,12 @@
+import { lazy } from 'react'
 import { registerMode } from './editorModeRegistry'
-import { EditorPane } from '../components/editor/EditorPane'
-import { MarkdownEditor } from '../components/editor/MarkdownEditor'
+
+const EditorPane = lazy(() =>
+  import('../components/editor/EditorPane').then((m) => ({ default: m.EditorPane })),
+)
+const MarkdownEditor = lazy(() =>
+  import('../components/editor/MarkdownEditor').then((m) => ({ default: m.MarkdownEditor })),
+)
 
 // Log mode — align behavior with txt/cpp by using CodeMirror editor.
 registerMode({

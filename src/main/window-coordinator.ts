@@ -202,7 +202,7 @@ export class WindowCoordinator {
     try {
       target = this.makeWindow(request.workspaceRoot)
       if (!request.filePath) {
-        target.show()
+        this.revealWhenReady(target)
         return { success: true, data: { created: true } }
       }
       const state = this.states.get(target.webContents.id)
@@ -228,12 +228,47 @@ export class WindowCoordinator {
       }
       state.pending.push({ filePath: result.filePath, reservationId: result.reservationId })
       this.flush(state)
-      target.show()
+      this.revealWhenReady(target)
       return { success: true, data: { created: true } }
     } catch (error) {
       if (target && !target.isDestroyed()) target.destroy()
       return this.error(error) as IpcResponse<{ created: boolean; focused?: boolean }>
     }
+  }
+
+  private revealWhenReady(target: BrowserWindow): void {
+    const showSafely = () => {
+      if (target.isDestroyed()) return
+      if (typeof target.isVisible === 'function' && target.isVisible()) return
+      target.show()
+    }
+    if (typeof target.once !== 'function') {
+      showSafely()
+      return
+    }
+    let settled = false
+    const onReady = () => {
+      if (settled) return
+      cleanup()
+      showSafely()
+    }
+    const onClosed = () => {
+      cleanup()
+    }
+    const cleanup = () => {
+      settled = true
+      clearTimeout(fallbackTimer)
+      target.removeListener?.('ready-to-show', onReady)
+      target.removeListener?.('closed', onClosed)
+    }
+    const fallbackTimer = setTimeout(() => {
+      if (settled) return
+      cleanup()
+      showSafely()
+    }, 1500)
+    fallbackTimer.unref?.()
+    target.once('ready-to-show', onReady)
+    target.once('closed', onClosed)
   }
 
   private flush(state: WindowState): void {

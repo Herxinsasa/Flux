@@ -10,12 +10,12 @@ import type { PdfExportRequest, PdfExportResult } from '../../shared/revision-pd
 
 const PDF_RENDER_TIMEOUT_MS = 20_000
 
-/** Resolve bundled MiSans font file URL for consistent PDF output on any machine. */
-export function resolveBundledPdfFontUrl(): string | null {
+/** Resolve a bundled font file URL for consistent PDF output on any machine. */
+export function resolveBundledFontUrl(fileName: string): string | null {
   const candidates = [
-    path.join(process.resourcesPath ?? '', 'fonts', 'MiSans-Regular.otf'),
-    path.join(__dirname, '../../src/renderer/src/assets/fonts/MiSans-Regular.otf'),
-    path.join(process.cwd(), 'src/renderer/src/assets/fonts/MiSans-Regular.otf'),
+    path.join(process.resourcesPath ?? '', 'fonts', fileName),
+    path.join(__dirname, '../../src/renderer/src/assets/fonts', fileName),
+    path.join(process.cwd(), 'src/renderer/src/assets/fonts', fileName),
   ]
   for (const candidate of candidates) {
     if (candidate && existsSync(candidate)) {
@@ -23,6 +23,26 @@ export function resolveBundledPdfFontUrl(): string | null {
     }
   }
   return null
+}
+
+/** Resolve bundled HarmonyOS Sans SC font file URL for consistent PDF output on any machine. */
+export function resolveBundledPdfFontUrl(): string | null {
+  return resolveBundledFontUrl('HarmonyOS_Sans_SC_Regular.ttf')
+}
+
+/** Resolve bundled Geist Mono font file URL for crisp code blocks in exported PDFs. */
+export function resolveBundledPdfMonoFontUrl(): string | null {
+  return resolveBundledFontUrl('GeistMono-Regular.woff2')
+}
+
+/** Resolve bundled Inter font file URL for crisp Latin/numeric glyphs in exported PDFs. */
+export function resolveBundledPdfLatinFontUrl(): string | null {
+  return resolveBundledFontUrl('Inter-Regular.woff2')
+}
+
+/** Resolve bundled HarmonyOS Sans SC Bold font file URL for crisp headings in exported PDFs. */
+export function resolveBundledPdfBoldFontUrl(): string | null {
+  return resolveBundledFontUrl('HarmonyOS_Sans_SC_Bold.ttf')
 }
 
 function escapeHtml(text: string): string {
@@ -42,17 +62,52 @@ export function buildPdfPrintDocument(
   html: string,
   title: string,
   bundledFontUrl: string | null = resolveBundledPdfFontUrl(),
+  bundledMonoFontUrl: string | null = resolveBundledPdfMonoFontUrl(),
 ): string {
   const safeTitle = escapeHtml(title || 'Flux Document')
-  const fontFaceCss = bundledFontUrl
-    ? `@font-face {
-      font-family: 'MiSans';
-      src: url('${escapeHtml(bundledFontUrl)}') format('opentype');
+  const bundledLatinUrl = resolveBundledPdfLatinFontUrl()
+  const bundledBoldUrl = resolveBundledPdfBoldFontUrl()
+  const bodyFontFormat = bundledFontUrl?.toLowerCase().endsWith('.otf') ? 'opentype' : 'truetype'
+  const fontFaceCss = [
+    bundledLatinUrl
+      ? `@font-face {
+      font-family: 'Inter';
+      src: url('${escapeHtml(bundledLatinUrl)}') format('woff2');
       font-weight: 400;
       font-style: normal;
       font-display: swap;
     }`
-    : ''
+      : '',
+    bundledFontUrl
+      ? `@font-face {
+      font-family: 'HarmonyOS Sans SC';
+      src: url('${escapeHtml(bundledFontUrl)}') format('${bodyFontFormat}');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }`
+      : '',
+    bundledBoldUrl
+      ? `@font-face {
+      font-family: 'HarmonyOS Sans SC';
+      src: url('${escapeHtml(bundledBoldUrl)}') format('truetype');
+      font-weight: 600 700;
+      font-style: normal;
+      font-display: swap;
+    }`
+      : '',
+    bundledMonoFontUrl
+      ? `@font-face {
+      font-family: 'Geist Mono';
+      src: url('${escapeHtml(bundledMonoFontUrl)}') format('woff2');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -72,7 +127,7 @@ export function buildPdfPrintDocument(
       padding: 0;
       background: #ffffff;
       color: #1f2329;
-      font-family: 'MiSans', 'PingFang SC', 'HarmonyOS Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Inter', system-ui, -apple-system, sans-serif;
+      font-family: 'Inter', 'HarmonyOS Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', system-ui, -apple-system, sans-serif;
       font-size: 14px;
       line-height: 1.75;
       -webkit-font-smoothing: antialiased;
@@ -100,7 +155,7 @@ export function buildPdfPrintDocument(
       border-radius: 0 6px 6px 0;
     }
     code {
-      font-family: 'Maple Mono', 'JetBrains Mono', 'SF Mono', 'Cascadia Code', 'PingFang SC', 'Microsoft YaHei UI', monospace;
+      font-family: 'Geist Mono', 'HarmonyOS Sans SC', 'JetBrains Mono', 'SF Mono', 'PingFang SC', 'Microsoft YaHei UI', monospace;
       font-size: 0.9em;
       background: #f3f4f6;
       padding: 1px 5px;
@@ -138,10 +193,42 @@ export function buildPdfPrintDocument(
       padding: 7px 10px;
       text-align: left;
       font-size: 13px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
     th {
       background: #f3f4f6;
       font-weight: 600;
+    }
+    ul.contains-task-list {
+      list-style: none;
+      padding-left: 0.4em;
+    }
+    .task-list-item {
+      list-style: none;
+    }
+    .task-list-item-checkbox {
+      margin-right: 6px;
+      accent-color: #0f6fff;
+    }
+    .footnotes {
+      margin-top: 24px;
+      padding-top: 12px;
+      border-top: 1px solid #e5e7eb;
+      font-size: 12.5px;
+      color: #4b5563;
+    }
+    .markdown-toc {
+      margin: 12px 0 18px;
+      padding: 10px 14px;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      background: #f9fafb;
+    }
+    .markdown-toc ul {
+      list-style: none;
+      padding-left: 14px;
+      margin: 4px 0;
     }
     img {
       max-width: 100%;

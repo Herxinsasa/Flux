@@ -22,6 +22,7 @@ export function StatusBar() {
   const files = useFileStore((s) => s.files)
   const currentFile = useFileStore((s) => s.currentFile)
   const mode = useEditorStore((s) => s.mode)
+  const isDirty = useEditorStore((s) => s.isDirty)
   const content = useEditorStore((s) => s.content)
   const savedSnapshotContent = useEditorStore((s) => {
     const key = s.activeDocumentPath
@@ -48,12 +49,15 @@ export function StatusBar() {
   }, [content, docRevision, mode, savedSnapshotContent])
 
   return (
-    <div className="h-8 bg-[var(--bg-panel)] border-t border-[var(--border-subtle)] flex items-center justify-between px-3 text-app-sm shrink-0 select-none">
+    <div className="h-[26px] bg-[var(--bg-panel)] border-t border-[var(--border-subtle)] flex items-center justify-between px-3 text-[12px] text-[var(--text-tertiary)] shrink-0 select-none">
       {/* Left: File info */}
-      <div className="flex items-center gap-1 text-[var(--text-hint)] min-w-0">
+      <div className="flex items-center gap-1 min-w-0">
         {activeFile ? (
           <>
-            <span className="truncate">{activeFile.name}</span>
+            <span className="truncate" title={activeFile.path}>
+              {activeFile.name}
+              {isDirty ? <span className="text-[var(--warning)] ml-0.5">*</span> : null}
+            </span>
             <span>·</span>
             <span className="whitespace-nowrap">{formatNumber(activeFile.lines)} 行</span>
             <span>·</span>
@@ -65,7 +69,7 @@ export function StatusBar() {
       </div>
 
       {/* Right: Editor / Revision / Compare info */}
-      <div className="flex items-center gap-2 text-[var(--text-hint)] flex-shrink-0 tabular-nums">
+      <div className="flex items-center gap-2 flex-shrink-0 tabular-nums">
         <span>{rightLabel}</span>
       </div>
     </div>

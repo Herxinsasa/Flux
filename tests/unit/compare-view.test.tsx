@@ -69,8 +69,11 @@ describe('CompareView & WorkspaceTree compare trigger (TC-011)', () => {
 
     expect(screen.getByText('vs')).toBeTruthy()
     expect(screen.queryByText('→')).toBeNull()
-    expect(screen.getByText('修订快照（左 · 基准）')).toBeTruthy()
-    expect(screen.getByText('当前文档（右 · 编辑稿）')).toBeTruthy()
+    expect(screen.getAllByText('当前文档').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText('修订快照').length).toBeGreaterThanOrEqual(2)
+    expect(screen.queryByText(/左 · 编辑稿/)).toBeNull()
+    expect(screen.queryByText(/右 · 基准/)).toBeNull()
+    expect(screen.queryByRole('button', { name: '→ 写入' })).toBeNull()
 
     const revertBtn = screen.getByRole('button', { name: '← 还原' })
     fireEvent.click(revertBtn)

@@ -24,6 +24,11 @@ export function TitleBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout
     <div
       className="h-8 flex flex-row items-stretch shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-primary)]"
     >
+      <div className="flex items-center pl-2" style={{ WebkitAppRegion: 'no-drag' }}>
+        <button type="button" className="sidebar-toolbar-btn" title={workspaceVisible ? '隐藏工作区' : '显示工作区'} onClick={onToggleWorkspace} aria-pressed={workspaceVisible}>
+          <PanelLeft size={14} strokeWidth={1.75} aria-hidden />
+        </button>
+      </div>
       <MenuBar onOpenSettings={onOpenSettings} onOpenSkills={onOpenSkills} onOpenHelp={onOpenHelp} onOpenAbout={onOpenAbout} />
       <div
         className="flex-1 min-w-0"
@@ -31,9 +36,6 @@ export function TitleBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout
         aria-hidden
       />
       <div className="flex items-center gap-1 pr-2" style={{ WebkitAppRegion: 'no-drag' }}>
-        <button type="button" className="sidebar-toolbar-btn" title={workspaceVisible ? '隐藏工作区' : '显示工作区'} onClick={onToggleWorkspace} aria-pressed={workspaceVisible}>
-          <PanelLeft size={14} strokeWidth={1.75} aria-hidden />
-        </button>
         <button type="button" className="sidebar-toolbar-btn sidebar-toolbar-btn--with-badge" title={reviewCount > 0 ? `${reviewVisible ? '关闭' : '打开'}批注，${reviewCount} 条未解决` : reviewVisible ? '关闭批注' : '打开批注'} onClick={onToggleReview} aria-pressed={reviewVisible}>
           <MessageSquareText size={14} strokeWidth={1.75} aria-hidden />
           {reviewCount > 0 && <span className="sidebar-toolbar-badge">{reviewCount > 99 ? '99+' : reviewCount}</span>}
