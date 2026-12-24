@@ -4,7 +4,7 @@ import type { IpcResponse } from '../../shared/types'
 import type { GitHeadFileResult, PdfExportRequest, PdfExportResult } from '../../shared/revision-pdf'
 import { saveReportFile } from '../services/export-service'
 import { readGitHeadFile } from '../services/git-service'
-import { exportMarkdownToPdf } from '../services/pdf-export-service'
+import { exportMarkdownToHtml, exportMarkdownToPdf, exportMarkdownToPng } from '../services/pdf-export-service'
 
 export function registerExportHandlers(): void {
   ipcMain.handle(
@@ -32,6 +32,38 @@ export function registerExportHandlers(): void {
       try {
         const win = BrowserWindow.fromWebContents(event.sender)
         const data = await exportMarkdownToPdf(win, request)
+        return { success: true, data }
+      } catch (err) {
+        return { success: false, error: err instanceof Error ? err.message : String(err) }
+      }
+    },
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.EXPORT_HTML,
+    async (
+      event,
+      request: PdfExportRequest,
+    ): Promise<IpcResponse<PdfExportResult>> => {
+      try {
+        const win = BrowserWindow.fromWebContents(event.sender)
+        const data = await exportMarkdownToHtml(win, request)
+        return { success: true, data }
+      } catch (err) {
+        return { success: false, error: err instanceof Error ? err.message : String(err) }
+      }
+    },
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.EXPORT_PNG,
+    async (
+      event,
+      request: PdfExportRequest,
+    ): Promise<IpcResponse<PdfExportResult>> => {
+      try {
+        const win = BrowserWindow.fromWebContents(event.sender)
+        const data = await exportMarkdownToPng(win, request)
         return { success: true, data }
       } catch (err) {
         return { success: false, error: err instanceof Error ? err.message : String(err) }

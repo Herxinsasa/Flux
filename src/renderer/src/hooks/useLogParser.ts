@@ -1,13 +1,52 @@
 import { useMemo } from 'react'
 
-// Supported log levels and their corresponding color tokens
+// Supported log levels and their corresponding color tokens (word-bounded to avoid false matches like "current")
 const LEVEL_PATTERNS: { regex: RegExp; level: string; color: string }[] = [
-  { regex: /\[?(FATAL|CRITICAL)\]?/i, level: 'fatal', color: 'var(--fatal)' },
-  { regex: /\[?(ERROR|ERR|SEVERE)\]?/i, level: 'error', color: 'var(--error)' },
-  { regex: /\[?(WARN|WARNING)\]?/i, level: 'warn', color: 'var(--warning)' },
-  { regex: /\[?(INFO|INFORMATION|SUCCESS)\]?/i, level: 'info', color: 'var(--log-info)' },
-  { regex: /\[?(DEBUG|TRACE|VERBOSE)\]?/i, level: 'debug', color: 'var(--log-debug)' },
+  { regex: /(?:\[(?:FATAL|CRITICAL|PANIC)\]|\b(?:FATAL|CRITICAL|PANIC)\b)/i, level: 'fatal', color: 'var(--fatal)' },
+  { regex: /(?:\[(?:ERROR|ERR|SEVERE)\]|\b(?:ERROR|ERR|SEVERE)\b)/i, level: 'error', color: 'var(--error)' },
+  { regex: /(?:\[(?:WARN|WARNING)\]|\b(?:WARN|WARNING)\b)/i, level: 'warn', color: 'var(--warning)' },
+  { regex: /(?:\[(?:INFO|INFORMATION|SUCCESS)\]|\b(?:INFO|INFORMATION|SUCCESS)\b)/i, level: 'info', color: 'var(--log-info)' },
+  { regex: /(?:\[(?:DEBUG|TRACE|VERBOSE)\]|\b(?:DEBUG|TRACE|VERBOSE)\b)/i, level: 'debug', color: 'var(--log-debug)' },
 ]
+
+const TIMESTAMP_PREFIX_REGEX =
+  /^(\s*(?:\[\d{4}[-/]\d{2}[-/]\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d{1,6})?(?:Z|[+-]\d{2}:?\d{2})?\]|\d{4}[-/]\d{2}[-/]\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d{1,6})?(?:Z|[+-]\d{2}:?\d{2})?))/
+
+export interface LogLineSegment {
+  kind: 'timestamp' | 'level' | 'text'
+  text: string
+}
+
+export function splitLogLineSegments(line: string, level: string | null): LogLineSegment[] {
+  if (!line) return []
+  const segments: LogLineSegment[] = []
+  let cursor = 0
+
+  const tsMatch = TIMESTAMP_PREFIX_REGEX.exec(line)
+  if (tsMatch && tsMatch[1]) {
+    segments.push({ kind: 'timestamp', text: tsMatch[1] })
+    cursor = tsMatch[1].length
+  }
+
+  const rest = line.slice(cursor)
+  const levelPattern = level ? LEVEL_PATTERNS.find((p) => p.level === level) : null
+  const levelMatch = levelPattern ? levelPattern.regex.exec(rest) : null
+
+  if (levelMatch && levelMatch.index >= 0) {
+    if (levelMatch.index > 0) {
+      segments.push({ kind: 'text', text: rest.slice(0, levelMatch.index) })
+    }
+    segments.push({ kind: 'level', text: levelMatch[0] })
+    const afterIndex = levelMatch.index + levelMatch[0].length
+    if (afterIndex < rest.length) {
+      segments.push({ kind: 'text', text: rest.slice(afterIndex) })
+    }
+  } else if (rest) {
+    segments.push({ kind: 'text', text: rest })
+  }
+
+  return segments
+}
 
 export interface LogLine {
   index: number

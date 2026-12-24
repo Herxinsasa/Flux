@@ -113,31 +113,77 @@ export function collectWysiwygTocHeadings(document: ProseMirrorNode): WysiwygToc
 
 const tocViewsByEditor = new WeakMap<EditorView, Set<WysiwygTocView>>()
 
+function tocShortcutHint(): string {
+  const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform)
+  return isMac ? '按住 Cmd 点击跳转' : '按住 Ctrl 点击跳转'
+}
+
+export function scrollWysiwygHeadingIntoView(view: EditorView, position: number): void {
+  const headingNodePos = Math.max(0, position - 1)
+  let targetElement: HTMLElement | null = null
+  const blockDom = view.nodeDOM(headingNodePos)
+  if (blockDom instanceof HTMLElement) {
+    targetElement = blockDom
+  } else {
+    try {
+      const domPos = view.domAtPos(position)
+      targetElement =
+        domPos.node instanceof HTMLElement ? domPos.node : domPos.node.parentElement
+    } catch {
+      targetElement = null
+    }
+  }
+
+  const scrollable = view.dom.closest<HTMLElement>('.flux-scroll')
+  if (targetElement && scrollable) {
+    const containerRect = scrollable.getBoundingClientRect()
+    const targetRect = targetElement.getBoundingClientRect()
+    const nextScrollTop = Math.max(0, scrollable.scrollTop + targetRect.top - containerRect.top - 24)
+    scrollable.scrollTo({ top: nextScrollTop, behavior: 'smooth' })
+  } else if (targetElement) {
+    targetElement.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+}
+
 class WysiwygTocView implements NodeView {
   readonly dom: HTMLElement
 
   private signature = ''
   private readonly view: EditorView
+  private readonly onMouseDown = (event: MouseEvent) => {
+    const target =
+      event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>('.markdown-toc-link')
+        : null
+    if (!target) return
+    // Prevent ProseMirror / browser from focusing the editor and placing a caret on plain click.
+    event.preventDefault()
+  }
   private readonly onClick = (event: MouseEvent) => {
     const target =
       event.target instanceof Element
         ? event.target.closest<HTMLButtonElement>('.markdown-toc-link')
         : null
-    const position = Number(target?.dataset.position)
+    if (!target) return
+    event.preventDefault()
+    event.stopPropagation()
+
+    // Unify with other Markdown links: require Ctrl/Cmd + left-click to jump.
+    if (!(event.ctrlKey || event.metaKey)) return
+
+    const position = Number(target.dataset.position)
     if (
-      !target ||
       !Number.isInteger(position) ||
       position < 1 ||
       position > this.view.state.doc.content.size
     )
       return
-    event.preventDefault()
+
     this.view.dispatch(
-      this.view.state.tr
-        .setSelection(TextSelection.near(this.view.state.doc.resolve(position)))
-        .scrollIntoView(),
+      this.view.state.tr.setSelection(TextSelection.near(this.view.state.doc.resolve(position))),
     )
-    this.view.focus()
+    scrollWysiwygHeadingIntoView(this.view, position)
+    this.view.dom.focus({ preventScroll: true })
   }
 
   constructor(view: EditorView) {
@@ -146,6 +192,7 @@ class WysiwygTocView implements NodeView {
     this.dom.className = 'markdown-toc flux-wysiwyg-toc'
     this.dom.setAttribute('aria-label', '目录')
     this.dom.contentEditable = 'false'
+    this.dom.addEventListener('mousedown', this.onMouseDown)
     this.dom.addEventListener('click', this.onClick)
     const tocViews = tocViewsByEditor.get(view) ?? new Set<WysiwygTocView>()
     tocViews.add(this)
@@ -161,6 +208,7 @@ class WysiwygTocView implements NodeView {
     if (signature === this.signature) return
     this.signature = signature
 
+    const hint = tocShortcutHint()
     const list = document.createElement('ol')
     headings.forEach((heading) => {
       const item = document.createElement('li')
@@ -169,6 +217,7 @@ class WysiwygTocView implements NodeView {
       button.type = 'button'
       button.className = 'markdown-toc-link'
       button.dataset.position = String(heading.position)
+      button.title = hint
       button.textContent = heading.text
       item.appendChild(button)
       list.appendChild(item)
@@ -194,6 +243,7 @@ class WysiwygTocView implements NodeView {
     const tocViews = tocViewsByEditor.get(this.view)
     tocViews?.delete(this)
     if (tocViews?.size === 0) tocViewsByEditor.delete(this.view)
+    this.dom.removeEventListener('mousedown', this.onMouseDown)
     this.dom.removeEventListener('click', this.onClick)
   }
 }

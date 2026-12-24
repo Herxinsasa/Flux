@@ -54,7 +54,7 @@ export function StatusBar() {
       <div className="flex items-center gap-1 min-w-0">
         {activeFile ? (
           <>
-            <span className="truncate" title={activeFile.path}>
+            <span className="truncate" title={activeFile.name}>
               {activeFile.name}
               {isDirty ? <span className="text-[var(--warning)] ml-0.5">*</span> : null}
             </span>

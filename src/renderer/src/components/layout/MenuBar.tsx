@@ -1,12 +1,28 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
+import { ChevronRight } from 'lucide-react'
+import type { RecentItemData } from '../../../../shared/recent'
 import { useFileStore } from '../../stores/fileStore'
 import { useEditorStore } from '../../stores/editorStore'
 import { MARKDOWN_COMMAND_GROUPS } from '../editor/markdownCommandModel'
 import { openNewWindow } from '../../utils/windowActions'
-import { defaultPdfFilename, documentTitleFromPath, preparePdfHtml } from '../../utils/pdfExport'
+import { saveActiveDocument, saveActiveDocumentAs } from '../../utils/documentSave'
+import { flushPendingEditorDraft } from '../../utils/editorDraftBuffer'
+import { defaultExportFilename, documentTitleFromPath, preparePdfHtml } from '../../utils/pdfExport'
 import { FluxToast, type FluxToastState } from '../common/FluxToast'
+import { MacFileIcon, MacFolderIcon } from '../common/MacFileIcons'
 
 type TopMenu = 'file' | 'edit' | 'paragraph' | 'view' | 'help' | null
+type FileSubmenu = 'recent' | 'export' | null
+
+function fileExtensionOf(filePath: string): string {
+  const base = filePath.split(/[/\\]/).pop() ?? filePath
+  const dot = base.lastIndexOf('.')
+  return dot >= 0 ? base.slice(dot) : ''
+}
+
+function fileBaseName(filePath: string): string {
+  return filePath.split(/[/\\]/).pop() || filePath
+}
 
 interface MenuBarProps {
   onOpenSettings?: () => void
@@ -17,10 +33,27 @@ interface MenuBarProps {
 
 export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout }: MenuBarProps) {
   const [open, setOpen] = useState<TopMenu>(null)
+  const [fileSubmenu, setFileSubmenu] = useState<FileSubmenu>(null)
+  const [recentItems, setRecentItems] = useState<RecentItemData[]>([])
   const [toast, setToast] = useState<FluxToastState | null>(null)
   const markdownMode = useEditorStore((state) => state.mode === 'markdown')
+  const canSave = useEditorStore((state) => {
+    const session = state.activeDocumentPath ? state.documentSessions[state.activeDocumentPath] : undefined
+    return Boolean(session && !session.sampled && session.mode !== 'log')
+  })
   const rootRef = useRef<HTMLDivElement>(null)
   const lastEditableRef = useRef<HTMLElement | null>(null)
+
+  const refreshRecent = useCallback(async () => {
+    try {
+      const res = await window.electronAPI?.recent?.list?.()
+      if (res?.success && Array.isArray(res.data)) {
+        setRecentItems(res.data)
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [])
 
   const isEditableElement = useCallback((el: Element | null): el is HTMLElement => {
     if (!el || !(el instanceof HTMLElement)) return false
@@ -70,54 +103,81 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
     return document.execCommand(cmd)
   }, [restoreEditableFocus])
 
-  const close = useCallback(() => setOpen(null), [])
+  const close = useCallback(() => {
+    setOpen(null)
+    setFileSubmenu(null)
+  }, [])
 
-  const handleExportPdf = useCallback(async () => {
+  const handleExport = useCallback(async (format: 'pdf' | 'html' | 'png') => {
     close()
+    flushPendingEditorDraft()
     const editorState = useEditorStore.getState()
     if (editorState.mode !== 'markdown') return
     const currentFile = useFileStore.getState().currentFile
+    const label = format === 'pdf' ? 'PDF' : format === 'html' ? 'HTML' : 'PNG 图片'
     try {
       const prepared = await preparePdfHtml(editorState.content, currentFile)
-      const response = await window.electronAPI.export.pdf({
+      const exporter = window.electronAPI.export[format]
+      const response = await exporter({
         html: prepared.html,
         title: documentTitleFromPath(currentFile),
-        defaultFilename: defaultPdfFilename(currentFile),
+        defaultFilename: defaultExportFilename(currentFile, format),
         baseFilePath: currentFile,
         warnings: prepared.warnings,
       })
       if (!response.success) {
-        setToast({ message: response.error ?? 'PDF 导出失败', variant: 'error' })
+        setToast({ message: response.error ?? `${label} 导出失败`, variant: 'error' })
         return
       }
       if (response.data?.cancelled || !response.data?.filePath) return
       const warnings = response.data.warnings ?? prepared.warnings
       if (warnings.length > 0) {
-        setToast({ message: `已导出 PDF（含 ${warnings.length} 条提示）`, variant: 'warn' })
+        setToast({ message: `已导出 ${label}（含 ${warnings.length} 条提示）`, variant: 'warn' })
       } else {
-        setToast({ message: 'PDF 已导出', variant: 'success' })
+        setToast({ message: `${label} 已导出`, variant: 'success' })
       }
     } catch (err) {
-      setToast({ message: err instanceof Error ? err.message : 'PDF 导出失败', variant: 'error' })
+      setToast({ message: err instanceof Error ? err.message : `${label} 导出失败`, variant: 'error' })
     }
   }, [close])
 
+  const handleClearRecent = useCallback(async () => {
+    try {
+      const res = await window.electronAPI?.recent?.clear?.()
+      if (res && !res.success) {
+        setToast({ message: res.error ?? '清除最近记录失败', variant: 'error' })
+        return
+      }
+      setRecentItems([])
+      setToast({ message: '已清除最近记录', variant: 'success' })
+    } catch {
+      setToast({ message: '清除最近记录失败', variant: 'error' })
+    }
+  }, [])
+
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      setFileSubmenu(null)
+      return
+    }
     const onDoc = (e: MouseEvent) => {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
         setOpen(null)
+        setFileSubmenu(null)
       }
     }
     document.addEventListener('mousedown', onDoc)
     return () => document.removeEventListener('mousedown', onDoc)
   }, [open])
 
+  const recentFiles = recentItems.filter((item) => item.kind === 'file')
+  const recentFolders = recentItems.filter((item) => item.kind === 'folder')
+
   const btnClass =
     'px-2.5 py-1 rounded text-app-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--hover)] border-0 bg-transparent cursor-pointer font-[var(--font-ui)]'
 
   const itemClass =
-    'block w-full text-left px-3 py-1.5 text-app-sm text-[var(--text-primary)] hover:bg-[var(--hover)] cursor-pointer font-[var(--font-ui)] border-0 bg-transparent disabled:opacity-40 disabled:cursor-not-allowed'
+    'flex items-center justify-between gap-4 w-full text-left px-3 py-1.5 text-app-sm text-[var(--text-primary)] hover:bg-[var(--hover)] cursor-pointer font-[var(--font-ui)] border-0 bg-transparent disabled:opacity-40 disabled:cursor-not-allowed'
 
   return (
     <div
@@ -126,57 +186,241 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
       style={{ WebkitAppRegion: 'no-drag' }}
     >
       <div className="relative">
-        <button type="button" className={btnClass} onClick={() => setOpen(open === 'file' ? null : 'file')}>
+        <button
+          type="button"
+          className={btnClass}
+          onClick={() => {
+            const next = open === 'file' ? null : 'file'
+            setOpen(next)
+            setFileSubmenu(null)
+            if (next === 'file') void refreshRecent()
+          }}
+        >
           文件
         </button>
         {open === 'file' && (
           <div
-            className="absolute left-0 top-full mt-0.5 py-1 min-w-[200px] rounded-[var(--radius-sm)] border border-[var(--border-visible)] bg-[var(--bg-card)] shadow-lg z-[200]"
+            className="absolute left-0 top-full mt-0.5 py-1 min-w-[228px] rounded-[var(--radius-sm)] border border-[var(--border-visible)] bg-[var(--bg-card)] shadow-lg z-[200]"
           >
-            <button type="button" className={itemClass} onClick={() => { close(); void openNewWindow() }}>
-              新建窗口 <span className="text-[var(--text-hint)]">Ctrl+Shift+N</span>
-            </button>
             <button
               type="button"
               className={itemClass}
-              onClick={() => {
-                close()
-                void useFileStore.getState().openFile()
-              }}
-            >
-              打开文件
-            </button>
-            <button
-              type="button"
-              className={itemClass}
-              onClick={() => {
-                close()
-                void useFileStore.getState().openFolder()
-              }}
-            >
-              打开文件夹
-            </button>
-            <button
-              type="button"
-              className={itemClass}
+              onMouseEnter={() => setFileSubmenu(null)}
               onClick={() => {
                 close()
                 void useFileStore.getState().createFile()
               }}
             >
-              新建文件
+              <span>新建文件</span>
             </button>
-            <div className="my-1 border-t border-[var(--border-subtle)]" role="separator" />
             <button
               type="button"
               className={itemClass}
-              disabled={!markdownMode}
+              onMouseEnter={() => setFileSubmenu(null)}
               onClick={() => {
-                void handleExportPdf()
+                close()
+                void openNewWindow()
               }}
             >
-              导出为 PDF…
+              <span>新建窗口</span>
+              <span className="text-[var(--text-hint)] text-[11px]">Ctrl+Shift+N</span>
             </button>
+
+            <div className="my-1 border-t border-[var(--border-subtle)]" role="separator" />
+
+            <button
+              type="button"
+              className={itemClass}
+              onMouseEnter={() => setFileSubmenu(null)}
+              onClick={() => {
+                close()
+                void useFileStore.getState().openFile()
+              }}
+            >
+              <span>打开文件…</span>
+              <span className="text-[var(--text-hint)] text-[11px]">Ctrl+O</span>
+            </button>
+            <button
+              type="button"
+              className={itemClass}
+              onMouseEnter={() => setFileSubmenu(null)}
+              onClick={() => {
+                close()
+                void useFileStore.getState().openFolder()
+              }}
+            >
+              <span>打开文件夹…</span>
+            </button>
+            <div
+              className="relative"
+              onMouseEnter={() => {
+                setFileSubmenu('recent')
+                void refreshRecent()
+              }}
+            >
+              <button
+                type="button"
+                className={itemClass}
+                onClick={() => {
+                  setFileSubmenu((prev) => (prev === 'recent' ? null : 'recent'))
+                  void refreshRecent()
+                }}
+              >
+                <span>打开最近文档</span>
+                <ChevronRight size={14} className="text-[var(--text-hint)] shrink-0" />
+              </button>
+              {fileSubmenu === 'recent' && (
+                <div
+                  className="absolute left-full top-0 ml-1 py-1 min-w-[260px] max-w-[340px] max-h-[380px] overflow-y-auto flux-scroll rounded-[var(--radius-sm)] border border-[var(--border-visible)] bg-[var(--bg-card)] shadow-lg z-[210]"
+                >
+                  {recentFiles.length === 0 && recentFolders.length === 0 ? (
+                    <div className="px-3 py-2 text-app-xs text-[var(--text-hint)]">暂无最近记录</div>
+                  ) : (
+                    <>
+                      {recentFiles.length > 0 && (
+                        <div>
+                          <div className="px-3 py-1 text-[11px] font-medium text-[var(--text-hint)]">最近文档</div>
+                          {recentFiles.map((item) => (
+                            <button
+                              key={`file:${item.path}`}
+                              type="button"
+                              title={item.path}
+                              disabled={!item.exists}
+                              className="flex items-center gap-2 w-full text-left px-3 py-1.5 text-app-sm text-[var(--text-primary)] hover:bg-[var(--hover)] cursor-pointer font-[var(--font-ui)] border-0 bg-transparent disabled:opacity-45 disabled:cursor-not-allowed"
+                              onClick={() => {
+                                close()
+                                void useFileStore.getState().openFile(item.path)
+                              }}
+                            >
+                              <MacFileIcon extension={fileExtensionOf(item.path)} size={15} />
+                              <span className="truncate">{fileBaseName(item.path)}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {recentFiles.length > 0 && recentFolders.length > 0 && (
+                        <div className="my-1 border-t border-[var(--border-subtle)]" role="separator" />
+                      )}
+                      {recentFolders.length > 0 && (
+                        <div>
+                          <div className="px-3 py-1 text-[11px] font-medium text-[var(--text-hint)]">最近工作区</div>
+                          {recentFolders.map((item) => (
+                            <button
+                              key={`folder:${item.path}`}
+                              type="button"
+                              title={item.path}
+                              disabled={!item.exists}
+                              className="flex items-center gap-2 w-full text-left px-3 py-1.5 text-app-sm text-[var(--text-primary)] hover:bg-[var(--hover)] cursor-pointer font-[var(--font-ui)] border-0 bg-transparent disabled:opacity-45 disabled:cursor-not-allowed"
+                              onClick={() => {
+                                close()
+                                void useFileStore.getState().openFolder(item.path)
+                              }}
+                            >
+                              <MacFolderIcon size={15} />
+                              <span className="truncate">{fileBaseName(item.path)}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                  <div className="my-1 border-t border-[var(--border-subtle)]" role="separator" />
+                  <button
+                    type="button"
+                    className={itemClass}
+                    disabled={recentItems.length === 0}
+                    onClick={() => {
+                      void handleClearRecent()
+                    }}
+                  >
+                    <span>清除最近记录</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="my-1 border-t border-[var(--border-subtle)]" role="separator" />
+
+            <button
+              type="button"
+              className={itemClass}
+              disabled={!canSave}
+              onMouseEnter={() => setFileSubmenu(null)}
+              onClick={() => {
+                close()
+                void saveActiveDocument()
+              }}
+            >
+              <span>保存</span>
+              <span className="text-[var(--text-hint)] text-[11px]">Ctrl+S</span>
+            </button>
+            <button
+              type="button"
+              className={itemClass}
+              disabled={!canSave}
+              onMouseEnter={() => setFileSubmenu(null)}
+              onClick={() => {
+                close()
+                void saveActiveDocumentAs()
+              }}
+            >
+              <span>另存为…</span>
+              <span className="text-[var(--text-hint)] text-[11px]">Ctrl+Shift+S</span>
+            </button>
+
+            <div className="my-1 border-t border-[var(--border-subtle)]" role="separator" />
+
+            <div
+              className="relative"
+              onMouseEnter={() => {
+                if (markdownMode) setFileSubmenu('export')
+              }}
+            >
+              <button
+                type="button"
+                className={itemClass}
+                disabled={!markdownMode}
+                onClick={() => {
+                  if (markdownMode) setFileSubmenu((prev) => (prev === 'export' ? null : 'export'))
+                }}
+              >
+                <span>导出</span>
+                <ChevronRight size={14} className="text-[var(--text-hint)] shrink-0" />
+              </button>
+              {fileSubmenu === 'export' && markdownMode && (
+                <div
+                  className="absolute left-full top-0 ml-1 py-1 min-w-[168px] rounded-[var(--radius-sm)] border border-[var(--border-visible)] bg-[var(--bg-card)] shadow-lg z-[210]"
+                >
+                  <button
+                    type="button"
+                    className={itemClass}
+                    onClick={() => {
+                      void handleExport('pdf')
+                    }}
+                  >
+                    <span>PDF…</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={itemClass}
+                    onClick={() => {
+                      void handleExport('html')
+                    }}
+                  >
+                    <span>HTML…</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={itemClass}
+                    onClick={() => {
+                      void handleExport('png')
+                    }}
+                  >
+                    <span>图片 (PNG)…</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>

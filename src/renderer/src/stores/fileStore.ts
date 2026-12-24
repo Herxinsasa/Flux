@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { useEditorStore, inferMode, normalizeDocumentPath } from './editorStore'
 import { useChatStore } from './chatStore'
 import { useLayoutStore } from './layoutStore'
+import { useRevisionStore } from './revisionStore'
 import { useSessionContextStore } from './sessionContextStore'
 import type {
   LogIndexTaskEvent,
@@ -69,6 +70,7 @@ function pruneInactiveDocumentCache(activeFilePath: string): void {
   for (const session of candidates) {
     if (cachedCount <= MAX_INACTIVE_DOCUMENT_CACHE && cachedBytes <= MAX_INACTIVE_DOCUMENT_CACHE_BYTES) break
     useEditorStore.getState().removeDocument(session.filePath)
+    useRevisionStore.getState().clearDocument(session.filePath)
     cachedCount--
     cachedBytes -= session.bytes
   }
@@ -191,7 +193,10 @@ async function promptExternalFileReload(filePath: string): Promise<void> {
       ? '文件已在外部修改。重新加载将放弃 Flux 中未保存的更改，是否继续？'
       : '文件已在外部修改，是否重新加载？'
     const restoreEditorFocus = captureEditableFocus()
-    if (window.confirm(message)) useEditorStore.getState().setDocumentSnapshot(filePath, response.data)
+    if (window.confirm(message)) {
+      useEditorStore.getState().setDocumentSnapshot(filePath, response.data)
+      useRevisionStore.getState().clearDocument(filePath)
+    }
     restoreEditorFocus()
   } catch (error) {
     console.warn('External file reload check failed:', error)
@@ -507,6 +512,7 @@ export const useFileStore = create<FileState>((set, get) => ({
       if (wasCurrent) resetLogIndexForDocumentSwitch()
       set({ files: newFiles, currentFile: newCurrent, mru: newMru })
       useEditorStore.getState().removeDocument(path)
+      useRevisionStore.getState().clearDocument(path)
       const credential = _documentCredentials.get(key)
       if (credential) {
         _documentCredentials.delete(key)
@@ -641,6 +647,7 @@ export const useFileStore = create<FileState>((set, get) => ({
       })
       useEditorStore.getState().clearLogIndexedView()
       useEditorStore.getState().clearDocuments()
+      useRevisionStore.getState().resetAll()
       useEditorStore.getState().bumpEditorHydration()
     })()
   },

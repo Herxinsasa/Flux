@@ -8,6 +8,7 @@ import { EDITOR_RICH_MARKDOWN_MAX_CHARS } from '../../../shared/context-budget'
 export type EditorMode = 'text' | 'json' | 'markdown' | 'log'
 export type DocumentSessionMode =
   | 'text'
+  | 'json'
   | 'markdown-source'
   | 'markdown-read'
   | 'markdown-split'
@@ -59,11 +60,13 @@ function sessionModeFor(mode: EditorMode, surface: MarkdownEditSurface): Documen
     if (surface === 'source') return 'markdown-source'
     return 'markdown-read'
   }
+  if (mode === 'json') return 'json'
   return mode === 'log' ? 'log' : 'text'
 }
 
 function editorModeFor(sessionMode: DocumentSessionMode): EditorMode {
   if (sessionMode.startsWith('markdown-')) return 'markdown'
+  if (sessionMode === 'json') return 'json'
   return sessionMode === 'log' ? 'log' : 'text'
 }
 
@@ -90,6 +93,9 @@ interface EditorState {
   jumpOutlineTick: number
   jumpOutlineLine: number
   requestJumpToOutlineLine: (line: number) => void
+  pendingNavigationAnchor: { filePath: string; anchor: string; tick: number } | null
+  setPendingNavigationAnchor: (filePath: string, anchor: string) => void
+  clearPendingNavigationAnchor: () => void
   changeHighlightTick: number
   changeHighlightStartLine: number
   changeHighlightEndLine: number
@@ -160,6 +166,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   markdownCommand: null,
   jumpOutlineTick: 0,
   jumpOutlineLine: 0,
+  pendingNavigationAnchor: null,
   changeHighlightTick: 0,
   changeHighlightStartLine: 0,
   changeHighlightEndLine: 0,
@@ -349,6 +356,15 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   clearLogIndexedView: () => set({ logIndexedPath: null, logTotalLines: 0 }),
   bumpEditorHydration: () => set((s) => ({ editorHydrationEpoch: s.editorHydrationEpoch + 1 })),
   requestJumpToOutlineLine: (line) => set((s) => ({ jumpOutlineLine: line, jumpOutlineTick: s.jumpOutlineTick + 1 })),
+  setPendingNavigationAnchor: (filePath, anchor) =>
+    set((s) => ({
+      pendingNavigationAnchor: {
+        filePath,
+        anchor,
+        tick: (s.pendingNavigationAnchor?.tick ?? 0) + 1,
+      },
+    })),
+  clearPendingNavigationAnchor: () => set({ pendingNavigationAnchor: null }),
   requestHighlightChangedLines: (startLine, endLine) =>
     set((s) => ({ changeHighlightStartLine: startLine, changeHighlightEndLine: endLine, changeHighlightTick: s.changeHighlightTick + 1 })),
   setMarkdownEditSurface: (markdownEditSurface) =>

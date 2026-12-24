@@ -54,8 +54,17 @@ function snapshot(state: LayoutState): Pick<LayoutState, 'sidebarWidth' | 'chatW
   return { sidebarWidth, chatWidth, outlineWidth, sidebarVisible, chatVisible, minimalMode }
 }
 
+function shouldHideSidebarForLaunch(): boolean {
+  try {
+    return typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('hideSidebar') === '1'
+  } catch {
+    return false
+  }
+}
+
 export const useLayoutStore = create<LayoutState>((set, get) => ({
   ...readStored(),
+  ...(shouldHideSidebarForLaunch() ? { sidebarVisible: false } : {}),
 
   setSidebarWidth: (w) => {
     const sidebarWidth = clamp(Math.round(w), 180, 520)

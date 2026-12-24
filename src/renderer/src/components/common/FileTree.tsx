@@ -51,7 +51,7 @@ function FileTreeItem({ file, badge }: { file: FileEntry; badge?: string }) {
           : 'text-[var(--text-secondary)] hover:bg-[var(--hover)]'
       }`}
       style={{ padding: '8px 6px' }}
-      title={file.path}
+      title={file.name}
     >
       <button
         type="button"

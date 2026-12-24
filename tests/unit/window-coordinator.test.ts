@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (...args: any[]) => any>(),
+  listeners: new Map<string, (...args: any[]) => any>(),
   showMessageBox: vi.fn(),
   appearanceListener: null as ((snapshot: any) => void) | null,
   appearanceError: null as Error | null,
@@ -15,6 +16,8 @@ vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: any[]) => any) =>
       mocks.handlers.set(channel, handler),
+    on: (channel: string, handler: (...args: any[]) => any) =>
+      mocks.listeners.set(channel, handler),
   },
   dialog: { showMessageBox: mocks.showMessageBox },
 }))
@@ -68,6 +71,7 @@ describe('window coordinator', () => {
 
   beforeEach(async () => {
     mocks.handlers.clear()
+    mocks.listeners.clear()
     mocks.appearanceError = null
     mocks.appearanceSnapshot
       .mockReset()
@@ -328,21 +332,32 @@ describe('window coordinator', () => {
     expect(windows).toHaveLength(1)
   })
 
-  it('waits for ready-to-show before revealing the window and falls back safely on timeout', async () => {
+  it('waits for ready-to-show and initial-document-ready before revealing the window and falls back safely on timeout', async () => {
     vi.useFakeTimers()
     try {
       await coordinator.create({ workspaceRoot: null })
       expect(windows[0].show).not.toHaveBeenCalled()
       windows[0].emit('ready-to-show')
+      expect(windows[0].show).not.toHaveBeenCalled()
+      mocks.listeners.get('window:initial-document-ready')?.({ sender: { id: 1 } })
       expect(windows[0].show).toHaveBeenCalledOnce()
 
       await coordinator.create({ workspaceRoot: null })
       expect(windows[1].show).not.toHaveBeenCalled()
-      await vi.advanceTimersByTimeAsync(1500)
+      windows[1].emit('ready-to-show')
+      expect(windows[1].show).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(799)
+      expect(windows[1].show).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(2)
       expect(windows[1].show).toHaveBeenCalledOnce()
 
-      windows[1].emit('ready-to-show')
-      expect(windows[1].show).toHaveBeenCalledOnce()
+      await coordinator.create({ workspaceRoot: null })
+      expect(windows[2].show).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(windows[2].show).toHaveBeenCalledOnce()
+
+      windows[2].emit('ready-to-show')
+      expect(windows[2].show).toHaveBeenCalledOnce()
     } finally {
       vi.useRealTimers()
     }

@@ -11,6 +11,28 @@ function fileBasename(filePath: string): string {
   return filePath.split(/[/\\]/).pop() ?? filePath
 }
 
+const FILE_TYPE_ALIASES: Record<string, string> = {
+  '.markdown': '.md',
+  '.mdown': '.md',
+  '.mkd': '.md',
+  '.yml': '.yaml',
+  '.htm': '.html',
+  '.jsonc': '.json',
+}
+
+function normalizedFileType(filePath: string): string {
+  const base = fileBasename(filePath).toLowerCase()
+  const dot = base.lastIndexOf('.')
+  if (dot < 0) return ''
+  const ext = base.slice(dot)
+  return FILE_TYPE_ALIASES[ext] ?? ext
+}
+
+export function isSameFileType(pathA: string | null | undefined, pathB: string | null | undefined): boolean {
+  if (!pathA || !pathB) return false
+  return normalizedFileType(pathA) === normalizedFileType(pathB)
+}
+
 interface WorkspaceTreePanelProps {
   workspaceRoot: string | null
   workspaceFiles: WorkspaceFileEntry[]
@@ -45,7 +67,12 @@ function WorkspaceNodes({
       {nodes.map((node) => {
         if (node.kind === 'file') {
           const isActive = node.path === currentFile
-          const canCompare = Boolean(onCompareFile && !isActive)
+          const canCompare = Boolean(
+            onCompareFile &&
+              !isActive &&
+              editorRouteForPath(node.path) !== 'log' &&
+              isSameFileType(currentFile, node.path),
+          )
           return (
             <div
               key={node.path}
@@ -63,7 +90,7 @@ function WorkspaceNodes({
                 onContextMenu={(event) => { event.preventDefault(); onContextFile(node.path, event.clientX, event.clientY) }}
                 className="flex-1 min-w-0 text-left select-none cursor-pointer flex items-center gap-2 font-[var(--font-ui)] border-0 bg-transparent text-inherit"
                 style={{ padding: '8px 6px', paddingLeft: 6 + depth * 12 }}
-                title={node.path}
+                title={node.name}
               >
                 <MacFileIcon extension={node.extension} size={16} />
                 <span className="truncate flex-1 min-w-0">{node.name}</span>
@@ -94,7 +121,7 @@ function WorkspaceNodes({
               onClick={() => toggleDir(node.pathKey)}
               className="w-full text-left rounded-[var(--radius-sm)] text-app-sm cursor-pointer transition-colors duration-[var(--transition-fast)] flex items-center gap-1 font-[var(--font-ui)] text-[var(--text-secondary)] hover:bg-[var(--hover)] hover:text-[var(--text-primary)] border-0 bg-transparent"
               style={{ padding: '8px 6px', paddingLeft: 4 + depth * 12 }}
-              title={node.pathKey}
+              title={node.name}
             >
               <ChevronRight
                 size={14}
@@ -247,7 +274,10 @@ export function WorkspaceTreePanel({
       />
       {contextFile && <div style={{ position: 'fixed', left: contextFile.x, top: contextFile.y, zIndex: 200 }} className="flux-rounded-popover" role="menu">
         <button type="button" role="menuitem" className="flux-rounded-popover-item" onClick={() => { const filePath = contextFile.path; setContextFile(null); void openNewWindow(filePath) }}>在新窗口打开</button>
-        {canCompareActiveDocument && contextFile.path !== currentFile && (
+        {canCompareActiveDocument &&
+          contextFile.path !== currentFile &&
+          editorRouteForPath(contextFile.path) !== 'log' &&
+          isSameFileType(currentFile, contextFile.path) && (
           <button type="button" role="menuitem" className="flux-rounded-popover-item" onClick={() => { const filePath = contextFile.path; setContextFile(null); void handleCompareFile(filePath) }}>与当前文档对比</button>
         )}
       </div>}

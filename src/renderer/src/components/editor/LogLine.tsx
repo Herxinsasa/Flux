@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import type { LogLine as LogLineData } from '../../hooks/useLogParser'
+import { splitLogLineSegments, type LogLine as LogLineData } from '../../hooks/useLogParser'
 
 export interface LogLineProps {
   item: LogLineData
@@ -7,19 +7,23 @@ export interface LogLineProps {
 
 /**
  * Single log line rendered inside react-virtuoso.
- * Shows a line number gutter followed by the log text, colour-coded by severity.
+ * Uses the same monospace code font as other code files and highlights log timestamps & severity levels.
  * Wrapped in React.memo to avoid re-renders during virtual scrolling.
  */
 export const LogLine = memo(function LogLine({ item }: LogLineProps) {
+  const segments = splitLogLineSegments(item.text, item.level)
+  const levelClass = item.level ? ` log-line--${item.level}` : ''
+
   return (
     <div
-      className="log-line"
+      className={`log-line${levelClass}`}
+      data-log-level={item.level ?? undefined}
       style={{
         display: 'flex',
         alignItems: 'baseline',
-        fontFamily: 'var(--font-editor)',
-        fontSize: 'calc(var(--font-code-size, 13px) + 3px)',
-        lineHeight: 1.5,
+        fontFamily: 'var(--font-mono)',
+        fontSize: 'var(--font-code-size, 14px)',
+        lineHeight: 1.65,
       }}
     >
       <span
@@ -27,7 +31,7 @@ export const LogLine = memo(function LogLine({ item }: LogLineProps) {
         style={{
           width: 52,
           textAlign: 'right',
-          paddingRight: 8,
+          paddingRight: 10,
           paddingLeft: 12,
           color: 'var(--text-tertiary)',
           fontVariantNumeric: 'tabular-nums',
@@ -40,11 +44,33 @@ export const LogLine = memo(function LogLine({ item }: LogLineProps) {
       <span
         className="log-line-text"
         style={{
-          color: 'var(--text-primary)',
+          color: item.level === 'debug' ? 'var(--log-debug)' : 'var(--text-primary)',
           whiteSpace: 'pre',
         }}
       >
-        {item.text}
+        {segments.length === 0
+          ? item.text
+          : segments.map((seg, idx) => {
+              if (seg.kind === 'timestamp') {
+                return (
+                  <span key={idx} className="log-token-timestamp">
+                    {seg.text}
+                  </span>
+                )
+              }
+              if (seg.kind === 'level') {
+                return (
+                  <span
+                    key={idx}
+                    className="log-token-level"
+                    style={{ color: item.color ?? undefined }}
+                  >
+                    {seg.text}
+                  </span>
+                )
+              }
+              return <span key={idx}>{seg.text}</span>
+            })}
       </span>
     </div>
   )

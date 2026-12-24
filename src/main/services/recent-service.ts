@@ -19,3 +19,7 @@ export function removeRecentItem(itemPath: string): void {
   const key = process.platform === 'win32' ? itemPath.toLocaleLowerCase() : itemPath
   store.set('recentItems', store.get('recentItems').filter((item) => (process.platform === 'win32' ? item.path.toLocaleLowerCase() : item.path) !== key))
 }
+
+export function clearRecentItems(): void {
+  store.set('recentItems', [])
+}

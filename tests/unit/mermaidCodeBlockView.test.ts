@@ -12,7 +12,8 @@ describe('Mermaid WYSIWYG scaling', () => {
 
     applyMermaidPreviewScale(preview)
 
-    expect(svg.style.width).toBe('640px')
+    expect(svg.style.width).toBe('calc(640px * var(--content-zoom, 1))')
+    expect(svg.style.maxWidth).toBe('100%')
     expect(svg.style.height).toBe('auto')
     expect(svg.style.zoom).toBe('')
     expect(preview.style.zoom).toBe('')

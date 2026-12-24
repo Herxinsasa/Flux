@@ -74,7 +74,10 @@ setupErrorHandlers()
 registerLocalFileProtocol()
 enqueueOpenFile(process.argv)
 
-function createWindow(workspaceRoot: string | null): BrowserWindow {
+function createWindow(
+  workspaceRoot: string | null = null,
+  options?: { hasInitialFile?: boolean },
+): BrowserWindow {
   const windowCreateMs = Date.now()
   const theme = store.get('theme') === 'light' ? 'light' : 'dark'
   const backgroundColor = theme === 'light' ? '#f2f2f7' : '#1c1c1e'
@@ -137,9 +140,19 @@ function createWindow(workspaceRoot: string | null): BrowserWindow {
     setImmediate(() => SkillManager.getInstance().init())
   })
 
+  const query: Record<string, string> = { theme }
+  if (options?.hasInitialFile) {
+    query.openingFile = '1'
+    if (workspaceRoot === null) {
+      query.hideSidebar = '1'
+    }
+  }
+
   if (process.env.ELECTRON_RENDERER_URL) {
     const rendererUrl = new URL(process.env.ELECTRON_RENDERER_URL)
-    rendererUrl.searchParams.set('theme', theme)
+    for (const [key, value] of Object.entries(query)) {
+      rendererUrl.searchParams.set(key, value)
+    }
     void mainWindow.loadURL(rendererUrl.toString()).catch((error) => {
       log.error(`window load failed, reason=${String(error)}`)
       if (!mainWindow.isDestroyed()) mainWindow.destroy()
@@ -147,7 +160,7 @@ function createWindow(workspaceRoot: string | null): BrowserWindow {
   } else {
     void mainWindow
       .loadFile(join(__dirname, '../renderer/index.html'), {
-        query: { theme },
+        query,
       })
       .catch((error) => {
         log.error(`window load failed, reason=${String(error)}`)

@@ -252,6 +252,40 @@ export async function saveText(request: SaveTextRequest): Promise<SaveTextResult
   return { version: readText(targetPath).version }
 }
 
+export async function writeTextAtomically(
+  filePath: string,
+  content: string,
+  encoding: TextEncoding = 'utf8',
+  lineEnding: LineEnding = 'lf',
+): Promise<SaveTextResult> {
+  const targetPath = path.resolve(filePath)
+  const dir = path.dirname(targetPath)
+  fs.mkdirSync(dir, { recursive: true })
+  const normalized = normalizeLineEndings(content, lineEnding)
+  const encoded = encodeText(normalized, encoding)
+  const tempPath = path.join(
+    dir,
+    `.${path.basename(targetPath)}.flux-${process.pid}-${crypto.randomUUID()}.tmp`,
+  )
+  const mode = fs.existsSync(targetPath) ? fs.statSync(targetPath).mode : 0o666
+  const handle = await fs.promises.open(tempPath, 'wx', mode)
+  try {
+    await handle.writeFile(encoded)
+    await handle.sync()
+  } finally {
+    await handle.close()
+  }
+  try {
+    await renameWithRetry(tempPath, targetPath)
+  } catch (error) {
+    await fs.promises.unlink(tempPath).catch(() => undefined)
+    const nodeError = error as NodeJS.ErrnoException
+    const code = nodeError.code === 'EACCES' ? 'PERMISSION_DENIED' : 'IO_ERROR'
+    throw new FluxFileError(code, `Failed to write text file atomically: ${nodeError.message}`)
+  }
+  return { version: readText(targetPath).version }
+}
+
 export async function writeTextLegacy(filePath: string, content: string): Promise<void> {
   const resolved = path.resolve(filePath)
   if (!fs.existsSync(resolved)) {

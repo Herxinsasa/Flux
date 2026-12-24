@@ -182,6 +182,30 @@ function mergeWordParts(parts: WordDiffPart[]): WordDiffPart[] {
   return merged
 }
 
+/**
+ * Compute sequential word/character-level diff ops in inline reading order (`equal`, `del`, `add`).
+ * Ideal for Word-style Track Changes where unchanged text stays untouched and only edited spans are decorated.
+ */
+export function diffWordOps(oldText: string, newText: string): WordDiffPart[] {
+  if (oldText === newText) {
+    return oldText ? [{ kind: 'equal', text: oldText }] : []
+  }
+  const a = tokenizeForWordDiff(oldText)
+  const b = tokenizeForWordDiff(newText)
+  const ops = lcsOps(a, b, (x, y) => x === y)
+  const parts: WordDiffPart[] = []
+  for (const op of ops) {
+    if (op.kind === 'equal') {
+      parts.push({ kind: 'equal', text: a[op.aIdx!] })
+    } else if (op.kind === 'del') {
+      parts.push({ kind: 'del', text: a[op.aIdx!] })
+    } else {
+      parts.push({ kind: 'add', text: b[op.bIdx!] })
+    }
+  }
+  return mergeWordParts(parts)
+}
+
 export function diffWords(oldText: string, newText: string): { oldParts: WordDiffPart[]; newParts: WordDiffPart[] } {
   if (oldText === newText) {
     return {

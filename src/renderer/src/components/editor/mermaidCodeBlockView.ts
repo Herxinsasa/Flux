@@ -74,14 +74,15 @@ async function renderMermaidSvg(
   return svg
 }
 
-/** Keep Mermaid at its vector base size; the WYSIWYG root owns content zoom. */
+/** Scale Mermaid SVG with `--content-zoom` while keeping it constrained to the viewport width. */
 export function applyMermaidPreviewScale(previewEl: HTMLElement): void {
   const svgElement = previewEl.querySelector('svg')
   const viewBox = svgElement?.getAttribute('viewBox')?.trim().split(/\s+/).map(Number)
   if (!svgElement || viewBox?.length !== 4 || !viewBox.every(Number.isFinite) || viewBox[2] <= 0)
     return
 
-  svgElement.style.width = `${Math.ceil(viewBox[2])}px`
+  svgElement.style.width = `calc(${Math.ceil(viewBox[2])}px * var(--content-zoom, 1))`
+  svgElement.style.maxWidth = '100%'
   svgElement.style.height = 'auto'
   svgElement.style.removeProperty('zoom')
   previewEl.style.removeProperty('zoom')

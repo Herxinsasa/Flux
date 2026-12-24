@@ -3,6 +3,8 @@ import { IPC_CHANNELS } from '../../shared/ipc-channels'
 import {
   IpcResponse,
   FileInfo,
+  type SaveAsRequest,
+  type SaveAsResult,
   type SaveTextRequest,
   type SaveTextResult,
   type TextDocumentSnapshot,
@@ -15,6 +17,7 @@ import {
   readFile,
   readTextAsync,
   saveText,
+  writeTextAtomically,
   writeTextLegacy,
   detectEncoding,
 } from '../services/file-service'
@@ -56,6 +59,7 @@ export function registerFileHandlers(coordinator?: WindowCoordinator): void {
     FILE_INFO,
     FILE_WRITE,
     FILE_SAVE_TEXT,
+    FILE_SAVE_AS,
   } = IPC_CHANNELS
 
   const toErrorResponse = (error: unknown): IpcResponse => {
@@ -284,6 +288,64 @@ export function registerFileHandlers(coordinator?: WindowCoordinator): void {
           return { success: false, error: 'Invalid save request', code: 'INVALID_DATA' }
         }
         return { success: true, data: await saveText(request) }
+      } catch (error) {
+        return toErrorResponse(error)
+      }
+    },
+  )
+
+  ipcMain.handle(
+    FILE_SAVE_AS,
+    async (event, request: SaveAsRequest): Promise<IpcResponse<SaveAsResult>> => {
+      try {
+        if (!request || typeof request !== 'object' || typeof request.content !== 'string') {
+          return { success: false, error: 'Invalid save-as request', code: 'INVALID_DATA' }
+        }
+        const window = BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow()
+        const options: Electron.SaveDialogOptions = {
+          title: '另存为',
+          defaultPath: request.defaultPath || 'untitled.md',
+          filters: [
+            { name: 'Markdown', extensions: ['md', 'markdown'] },
+            { name: 'Text Files', extensions: ['txt', 'log', 'csv'] },
+            { name: 'Code Files', extensions: ['js', 'ts', 'jsx', 'tsx', 'py', 'json', 'html', 'css', 'yaml', 'yml'] },
+            { name: 'All Files', extensions: ['*'] },
+          ],
+        }
+        const result = window
+          ? await dialog.showSaveDialog(window, options)
+          : await dialog.showSaveDialog(options)
+        if (result.canceled || !result.filePath) {
+          return { success: true, data: { filePath: null, cancelled: true } }
+        }
+        const targetPath = path.resolve(result.filePath)
+        if (coordinator?.isOwnedByOther(event.sender.id, targetPath)) {
+          return {
+            success: false,
+            code: 'VERSION_CONFLICT',
+            error: '目标文件已在另一个 Flux 窗口中打开，请选择其他路径',
+          }
+        }
+        const encoding = request.encoding ?? 'utf8'
+        const lineEnding = request.lineEnding ?? 'lf'
+        const sameAsSource =
+          typeof request.sourceFilePath === 'string' &&
+          request.sourceFilePath.length > 0 &&
+          (process.platform === 'win32'
+            ? path.resolve(request.sourceFilePath).toLowerCase() === targetPath.toLowerCase()
+            : path.resolve(request.sourceFilePath) === targetPath)
+        if (sameAsSource && request.expectedVersion && fs.existsSync(targetPath)) {
+          await saveText({
+            filePath: targetPath,
+            content: request.content,
+            encoding,
+            lineEnding,
+            expectedVersion: request.expectedVersion,
+          })
+        } else {
+          await writeTextAtomically(targetPath, request.content, encoding, lineEnding)
+        }
+        return { success: true, data: { filePath: targetPath, cancelled: false } }
       } catch (error) {
         return toErrorResponse(error)
       }

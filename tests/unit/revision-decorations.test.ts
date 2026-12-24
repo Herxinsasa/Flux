@@ -126,4 +126,68 @@ describe('CodeMirror & WYSIWYG revision decorations (TC-014)', () => {
     }).find()
     expect(simpleDelDecos.length).toBe(1)
   })
+
+  it('decorates only the edited characters inline (Word-style) instead of the entire paragraph', () => {
+    const newText = '表格内不依赖 Markdown 复选框分析。请在状态列填写测试结果。'
+    const doc = testSchema.node('doc', null, [
+      testSchema.node('paragraph', null, [testSchema.text(newText)]),
+    ])
+    const base = '> 表格内不依赖 Markdown 复选框解析。请在状态列填写测试结果。'
+    const cur = `> ${newText}`
+    const hunks = buildDiffHunks(base, cur)
+    expect(hunks).toHaveLength(1)
+
+    const decos = buildWysiwygRevisionDecorations(doc, {
+      tracking: true,
+      markupView: 'all',
+      hunks,
+      activeHunkId: null,
+    }).find()
+
+    // Expect: 1 block-bar node decoration + 1 single-char inline add ('分') + 1 inline delete widget ('解')
+    const inlineAdds = decos.filter((d) => (d as any).type?.attrs?.class?.includes('flux-wysiwyg-rev-add'))
+    expect(inlineAdds).toHaveLength(1)
+    expect(inlineAdds[0].to - inlineAdds[0].from).toBe(1) // ONLY '分', not the whole 30-char paragraph!
+
+    const widgets = decos.filter((d) => typeof (d as any).type?.toDOM === 'function')
+    expect(widgets).toHaveLength(1)
+    const widgetEl = (widgets[0] as any).type.toDOM() as HTMLElement
+    expect(widgetEl.textContent).toBe('解') // ONLY deleted char '解', no raw '>' or unchanged sentence!
+  })
+
+  it('ignores table separator lines and empty <br /> cells when rendering WYSIWYG revisions', () => {
+    const doc = testSchema.node('doc', null, [
+      testSchema.node('paragraph', null, [testSchema.text('待测 START-001 正常')]),
+    ])
+    const base = '| 状态 | ID | 备注 |\n| --- | --- | --- |\n| 待测 | START-001 | <br /> |'
+    const cur = '| 状态 | ID | 备注 |\n| - | - | - |\n| 待测 | START-001 |  |'
+    const hunks = buildDiffHunks(base, cur)
+
+    const decos = buildWysiwygRevisionDecorations(doc, {
+      tracking: true,
+      markupView: 'all',
+      hunks,
+      activeHunkId: null,
+    }).find()
+    expect(decos).toHaveLength(0)
+  })
+
+  it('preserves underscores in snake_case identifiers and inline code when locating word-level revisions', () => {
+    const doc = testSchema.node('doc', null, [
+      testSchema.node('paragraph', null, [testSchema.text('Field user_id and max_retry_count updated')]),
+    ])
+    const base = 'Field `user_id` and `max_retry` updated'
+    const cur = 'Field `user_id` and `max_retry_count` updated'
+    const hunks = buildDiffHunks(base, cur)
+
+    const decos = buildWysiwygRevisionDecorations(doc, {
+      tracking: true,
+      markupView: 'all',
+      hunks,
+      activeHunkId: null,
+    }).find()
+
+    const inlineAdds = decos.filter((d) => (d as any).type?.attrs?.class?.includes('flux-wysiwyg-rev-add'))
+    expect(inlineAdds.length).toBeGreaterThanOrEqual(1)
+  })
 })

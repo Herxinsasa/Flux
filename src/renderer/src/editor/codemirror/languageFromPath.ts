@@ -2,6 +2,7 @@ import { cpp } from '@codemirror/lang-cpp'
 import { css } from '@codemirror/lang-css'
 import { html } from '@codemirror/lang-html'
 import { javascript } from '@codemirror/lang-javascript'
+import { json } from '@codemirror/lang-json'
 import { python } from '@codemirror/lang-python'
 import { sql } from '@codemirror/lang-sql'
 import { xml } from '@codemirror/lang-xml'
@@ -37,6 +38,9 @@ export function getLanguageExtensionsForPath(path: string | null): Extension[] {
       return [javascript({ typescript: true })]
     case '.tsx':
       return [javascript({ jsx: true, typescript: true })]
+    case '.json':
+    case '.jsonc':
+      return [json()]
     case '.py':
       return [python()]
     case '.css':

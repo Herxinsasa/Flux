@@ -70,7 +70,7 @@ export function UnsavedChangesDialog({
           zIndex: 9999,
           background: 'var(--bg-card)',
           border: '1px solid var(--border-subtle)',
-          borderRadius: 'var(--radius-lg)',
+          borderRadius: 12,
           boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
           minWidth: 360,
           maxWidth: 520,
@@ -132,6 +132,8 @@ export function UnsavedChangesDialog({
           <div style={{ display: 'flex', gap: 8 }}>
             {/* 保存按钮 — 主要操作 */}
             <button
+              type="button"
+              className="flux-dialog-btn"
               autoFocus
               onClick={onSave}
               disabled={isLoading}
@@ -162,13 +164,15 @@ export function UnsavedChangesDialog({
 
             {/* 不保存按钮 */}
             <button
+              type="button"
+              className="flux-dialog-btn"
               onClick={onDiscard}
               disabled={isLoading}
               style={{
                 padding: '8px 16px',
                 borderRadius: 4,
                 border: '1px solid var(--border-visible)',
-                background: 'var(--bg-secondary)',
+                background: 'var(--bg-viewer)',
                 color: 'var(--text-secondary)',
                 fontSize: 13,
                 fontWeight: 500,
@@ -183,7 +187,7 @@ export function UnsavedChangesDialog({
                 }
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'var(--bg-secondary)'
+                e.currentTarget.style.background = 'var(--bg-viewer)'
               }}
             >
               不保存
@@ -192,6 +196,8 @@ export function UnsavedChangesDialog({
 
           {/* 取消按钮 */}
           <button
+            type="button"
+            className="flux-dialog-btn"
             onClick={onCancel}
             disabled={isLoading}
             style={{

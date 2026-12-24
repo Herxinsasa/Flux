@@ -6,6 +6,8 @@ interface JsonContextMenuProps {
   onClose: () => void
   onFormat: () => void
   onCompact: () => void
+  onFoldAll?: () => void
+  onUnfoldAll?: () => void
   error: string | null
   onClearError: () => void
   hasSelection?: boolean
@@ -25,6 +27,8 @@ export function JsonContextMenu({
   onClose,
   onFormat,
   onCompact,
+  onFoldAll,
+  onUnfoldAll,
   error,
   onClearError,
   hasSelection,
@@ -163,6 +167,36 @@ export function JsonContextMenu({
         >
           压缩 JSON
         </div>
+
+        {(onFoldAll || onUnfoldAll) && (
+          <>
+            <div className="context-menu-separator" />
+            {onFoldAll && (
+              <div
+                className="context-menu-item"
+                onClick={() => {
+                  onFoldAll()
+                  onClose()
+                }}
+                role="menuitem"
+              >
+                全部折叠
+              </div>
+            )}
+            {onUnfoldAll && (
+              <div
+                className="context-menu-item"
+                onClick={() => {
+                  onUnfoldAll()
+                  onClose()
+                }}
+                role="menuitem"
+              >
+                全部展开
+              </div>
+            )}
+          </>
+        )}
 
         {hasSelection && onQuote && (
           <>

@@ -74,7 +74,7 @@ export function DropZone() {
 
   return (
     <div
-      className={`flex-1 min-h-0 overflow-auto p-8 ${isDragOver ? 'bg-[var(--accent)]/10' : ''}`}
+      className={`flex-1 min-h-0 overflow-auto flux-scroll flux-scroll--primary p-8 ${isDragOver ? 'bg-[var(--accent)]/10' : ''}`}
       onDragOver={(e) => { e.preventDefault(); setIsDragOver(true) }}
       onDragLeave={() => setIsDragOver(false)}
       onDrop={handleDrop}
@@ -92,7 +92,7 @@ export function DropZone() {
         {recentItems.length > 0 ? <section aria-label="最近项目">
           <h2 className="mb-3 text-sm font-medium text-[var(--text-secondary)]">最近项目</h2>
           <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
-            {recentItems.map((item) => <div key={item.path} className={`flex w-full items-center gap-3 px-3 py-3 ${item.exists ? 'hover:bg-[var(--bg-hover)]' : 'opacity-50'}`}>
+            {recentItems.map((item) => <div key={item.path} className={`flex w-full items-center gap-3 px-3 py-3 ${item.exists ? 'hover:bg-[var(--hover)]' : 'opacity-50'}`}>
               <button type="button" disabled={!item.exists} onClick={() => void openRecent(item)} onMouseDown={(e) => { if (e.detail > 1) e.preventDefault() }} className="flex min-w-0 flex-1 items-center gap-3 text-left select-none disabled:cursor-default">
                 <FolderOpen size={16} aria-hidden />
                 <span className="min-w-0 flex-1"><span className="block truncate text-sm">{item.path.split(/[/\\]/).pop()}</span><span className="block truncate text-xs text-[var(--text-hint)]">{item.path}</span></span>

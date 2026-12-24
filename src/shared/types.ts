@@ -52,6 +52,20 @@ export interface SaveTextResult {
   version: FileVersion;
 }
 
+export interface SaveAsRequest {
+  content: string;
+  defaultPath?: string;
+  encoding?: TextEncoding;
+  lineEnding?: LineEnding;
+  sourceFilePath?: string;
+  expectedVersion?: FileVersion;
+}
+
+export interface SaveAsResult {
+  filePath: string | null;
+  cancelled?: boolean;
+}
+
 /** 打开文件夹后列出的工作区文件（相对根目录路径） */
 export interface WorkspaceFileEntry {
   path: string;
@@ -92,6 +106,7 @@ export interface IpcResponse<T = unknown> {
 export interface WindowCreateRequest {
   workspaceRoot: string | null
   filePath?: string
+  anchor?: string
 }
 
 export interface DocumentReservationRequest {
@@ -102,6 +117,7 @@ export interface DocumentReservationRequest {
 export interface DocumentCredential {
   filePath: string
   reservationId: string
+  anchor?: string
 }
 
 export type DocumentReservation =

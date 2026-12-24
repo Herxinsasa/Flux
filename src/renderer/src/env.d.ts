@@ -5,7 +5,7 @@ declare global {
     electronAPI: {
       app: {
         getVersion: () => Promise<{ success: boolean; data?: { version: string }; error?: string }>
-        onOpenFile: (callback: (filePath: string) => void) => () => void
+        onOpenFile: (callback: (filePath: string, anchor?: string) => void) => () => void
         onCloseRequest: (callback: () => void) => () => void
         approveClose: () => void
         closeResult: (result: import('../../../shared/types').CloseResult) => void
@@ -15,6 +15,7 @@ declare global {
       window: {
         create: (request: import('../../../shared/types').WindowCreateRequest) => Promise<import('../../../shared/types').IpcResponse<{ created: boolean; focused?: boolean }>>
         ready: () => Promise<import('../../../shared/types').IpcResponse<{ ready: true }>>
+        initialDocumentReady: () => void
         workspaceChanged: (workspaceRoot: string | null, revision: number) => Promise<import('../../../shared/types').IpcResponse<{ accepted: boolean }>>
         workspaceSnapshot: (requestId: string, workspaceRoot: string | null, revision: number) => Promise<import('../../../shared/types').IpcResponse<{ accepted: true }>>
         onWorkspaceQuery: (callback: (payload: { requestId: string }) => void) => () => void
@@ -34,6 +35,7 @@ declare global {
         list: () => Promise<{ success: boolean; data?: import('../../../shared/recent').RecentItemData[]; error?: string }>
         record: (itemPath: string, kind: 'file' | 'folder') => Promise<{ success: boolean; error?: string }>
         remove: (itemPath: string) => Promise<{ success: boolean; error?: string }>
+        clear: () => Promise<{ success: boolean; error?: string }>
       }
       review: {
         load: (request: import('../../../shared/review').ReviewLoadRequest) => Promise<import('../../../shared/types').IpcResponse<import('../../../shared/review').ReviewLoadResult>>
@@ -81,6 +83,9 @@ declare global {
           error?: string
           code?: import('../../../shared/types').FluxErrorCode
         }>
+        saveAs: (
+          request: import('../../../shared/types').SaveAsRequest,
+        ) => Promise<import('../../../shared/types').IpcResponse<import('../../../shared/types').SaveAsResult>>
         getFilePath: (file: File) => string
       }
       settings: {
@@ -143,6 +148,8 @@ declare global {
       export: {
         report: (content: string, defaultName: string) => Promise<{ success: boolean; data?: string | null; error?: string }>
         pdf: (request: import('../../../shared/revision-pdf').PdfExportRequest) => Promise<import('../../../shared/types').IpcResponse<import('../../../shared/revision-pdf').PdfExportResult>>
+        html: (request: import('../../../shared/revision-pdf').PdfExportRequest) => Promise<import('../../../shared/types').IpcResponse<import('../../../shared/revision-pdf').PdfExportResult>>
+        png: (request: import('../../../shared/revision-pdf').PdfExportRequest) => Promise<import('../../../shared/types').IpcResponse<import('../../../shared/revision-pdf').PdfExportResult>>
       }
       git: {
         readHeadFile: (filePath: string) => Promise<import('../../../shared/types').IpcResponse<import('../../../shared/revision-pdf').GitHeadFileResult>>

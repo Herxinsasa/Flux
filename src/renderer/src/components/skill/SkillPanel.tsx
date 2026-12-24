@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { ArrowLeft } from 'lucide-react'
 import type { Skill, SkillMeta } from '../../../../shared/types'
 import { MdPreview } from '../editor/MdPreview'
 
@@ -128,28 +129,12 @@ export function SkillPanel({ onBack }: SkillPanelProps) {
 
   return (
     <div className="flux-skill-surface flex flex-col h-full bg-[var(--bg-primary)]">
-      <div
-        className="flex items-center gap-3 shrink-0 border-b border-[var(--border-visible)]"
-        style={{ padding: '20px 24px' }}
-      >
-        <button
-          onClick={onBack}
-          className="flex items-center gap-1 rounded-[var(--radius-sm)] bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:bg-[var(--hover)] hover:border-[var(--border-visible)] transition-colors"
-          style={{ padding: '8px 14px', fontSize: 14, fontFamily: 'var(--font-ui)', cursor: 'pointer' }}
-        >
-          返回
+      <header className="flux-settings-header">
+        <button type="button" onClick={onBack} className="flux-settings-back-btn">
+          <ArrowLeft size={15} aria-hidden="true" />
+          <span>返回</span>
         </button>
-        <h1
-          style={{
-            fontSize: 17,
-            fontWeight: 600,
-            fontFamily: 'var(--font-ui)',
-            color: 'var(--text-primary)',
-            margin: 0,
-            flex: 1,
-            minWidth: 0,
-          }}
-        >
+        <h1 className="flux-settings-title" style={{ flex: 1, minWidth: 0 }}>
           Skill 技能管理
         </h1>
         <div className="flex items-center gap-2 shrink-0">
@@ -160,7 +145,7 @@ export function SkillPanel({ onBack }: SkillPanelProps) {
             导入目录
           </button>
         </div>
-      </div>
+      </header>
 
       {error && (
         <div

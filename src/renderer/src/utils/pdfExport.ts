@@ -60,11 +60,15 @@ export async function preparePdfHtml(
   return { html: container.innerHTML, warnings }
 }
 
-export function defaultPdfFilename(filePath: string | null): string {
-  if (!filePath) return 'document.pdf'
+export function defaultExportFilename(filePath: string | null, ext: 'pdf' | 'html' | 'png'): string {
+  if (!filePath) return `document.${ext}`
   const base = filePath.split(/[/\\]/).pop() ?? 'document.md'
   const stem = base.replace(/\.(md|markdown|mdown|mkd)$/i, '') || base
-  return `${stem}.pdf`
+  return `${stem}.${ext}`
+}
+
+export function defaultPdfFilename(filePath: string | null): string {
+  return defaultExportFilename(filePath, 'pdf')
 }
 
 export function documentTitleFromPath(filePath: string | null): string {

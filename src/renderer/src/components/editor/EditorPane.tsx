@@ -4,6 +4,7 @@ import type { ReactCodeMirrorRef } from '@uiw/react-codemirror'
 import type { EditorView, ViewUpdate } from '@codemirror/view'
 import { EditorView as EV } from '@codemirror/view'
 import { selectAll } from '@codemirror/commands'
+import { foldAll, unfoldAll } from '@codemirror/language'
 import { useEditor } from '../../hooks/useEditor'
 import { useSelectionHighlight } from '../../hooks/useSelectionHighlight'
 import { useJsonFormat } from '../../hooks/useJsonFormat'
@@ -35,6 +36,7 @@ import { buildDiffHunks } from '../../../../shared/revision-diff'
 import { MarkdownContextMenu } from './MarkdownContextMenu'
 import { LinkDialog } from './LinkDialog'
 import { findMarkdownImageAt, findMarkdownLinkAt, formatMarkdownLink } from './markdownLink'
+import { findLinkHrefAtSourceOffset, navigateMarkdownLink } from '../../utils/markdownLinkNavigation'
 import { createSourceMarkdownEdit, type MarkdownCommandId } from './sourceMarkdownCommands'
 import { registerEditorDraftBuffer } from '../../utils/editorDraftBuffer'
 import { WysiwygReviewComposer } from './WysiwygReviewComposer'
@@ -58,9 +60,10 @@ export interface EditorPaneProps {
   active?: boolean
   /** 暴露底层 CodeMirror 实例，供外部监听真实滚动容器 */
   onEditorViewChange?: (view: EditorView | null) => void
+  onLinkNotice?: (message: string) => void
 }
 
-export function EditorPane({ hideFileBar = false, active = true, onEditorViewChange }: EditorPaneProps) {
+export function EditorPane({ hideFileBar = false, active = true, onEditorViewChange, onLinkNotice }: EditorPaneProps) {
   const { extensions, handleChange: commitContent } = useEditor()
   const editorExtensions = useMemo(() => [...extensions, reviewDecorationField, revisionDecorationField], [extensions])
   const controlledContent = useEditorStore((s) => (s.mode === 'markdown' ? null : s.content))
@@ -405,6 +408,10 @@ export function EditorPane({ hideFileBar = false, active = true, onEditorViewCha
   const handleEditorChange = useCallback(
     (value: string) => {
     if (hydratingRef.current) return
+    if (!dirtyMarkedRef.current && value === useEditorStore.getState().content) {
+      markdownValueRef.current = value
+      return
+    }
     markdownValueRef.current = value
     if (mode !== 'markdown') {
       commitContent(value)
@@ -843,6 +850,32 @@ export function EditorPane({ hideFileBar = false, active = true, onEditorViewCha
               对比
             </button>
           </div>
+          {mode === 'json' && !compare.compareMode && (
+            <div className="flex items-center gap-1 ml-auto">
+              <button
+                type="button"
+                className="flux-segmented-btn"
+                style={{ fontSize: 12, padding: '4px 9px' }}
+                onClick={() => {
+                  if (editorView) foldAll(editorView)
+                }}
+                title="折叠所有 JSON 节点"
+              >
+                全部折叠
+              </button>
+              <button
+                type="button"
+                className="flux-segmented-btn"
+                style={{ fontSize: 12, padding: '4px 9px' }}
+                onClick={() => {
+                  if (editorView) unfoldAll(editorView)
+                }}
+                title="展开所有 JSON 节点"
+              >
+                全部展开
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -895,7 +928,39 @@ export function EditorPane({ hideFileBar = false, active = true, onEditorViewCha
           </div>
         )}
 
-        <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+        <div
+          style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}
+          onMouseDownCapture={(event) => {
+            if (mode !== 'markdown' || !(event.ctrlKey || event.metaKey) || event.button !== 0 || !editorView) return
+            const offset = editorView.posAtCoords({ x: event.clientX, y: event.clientY })
+            if (offset == null) return
+            const href = findLinkHrefAtSourceOffset(editorView.state.doc.toString(), offset)
+            if (!href) return
+            event.preventDefault()
+            event.stopPropagation()
+          }}
+          onClickCapture={(event) => {
+            if (mode !== 'markdown' || !(event.ctrlKey || event.metaKey) || event.button !== 0 || !editorView) return
+            const offset = editorView.posAtCoords({ x: event.clientX, y: event.clientY })
+            if (offset == null) return
+            const docText = editorView.state.doc.toString()
+            const href = findLinkHrefAtSourceOffset(docText, offset)
+            if (!href) return
+            event.preventDefault()
+            event.stopPropagation()
+            void navigateMarkdownLink({
+              href,
+              currentFile,
+              content: docText,
+              surface: 'source',
+              onJumpSourceLine: handleLineJump,
+              onNotice: (message) => {
+                if (onLinkNotice) onLinkNotice(message)
+                else setAttachmentError(message)
+              },
+            })
+          }}
+        >
           <CodeMirror
             ref={editorRef}
             value={controlledContent ?? markdownValueRef.current}
@@ -1018,6 +1083,8 @@ export function EditorPane({ hideFileBar = false, active = true, onEditorViewCha
           onClose={closeContextMenu}
           onFormat={format}
           onCompact={compact}
+          onFoldAll={editorView ? () => foldAll(editorView) : undefined}
+          onUnfoldAll={editorView ? () => unfoldAll(editorView) : undefined}
           error={error}
           onClearError={clearError}
           hasSelection={contextMenu.hasSelection}

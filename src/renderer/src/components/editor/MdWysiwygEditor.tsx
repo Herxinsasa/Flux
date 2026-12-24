@@ -3,6 +3,7 @@ import {
   Editor,
   defaultValueCtx,
   editorViewCtx,
+  remarkStringifyOptionsCtx,
   rootCtx,
   serializerCtx,
   type Editor as MilkdownEditor,
@@ -80,7 +81,8 @@ import {
 import { resolveEffectiveRevisionBaseline, useRevisionStore } from '../../stores/revisionStore'
 import { buildDiffHunks } from '../../../../shared/revision-diff'
 import { findTextRangeInProseMirror } from './wysiwygReviewPosition'
-import { plainHeadingText } from '../../utils/markdownHeadingIds'
+import { plainHeadingText, type MdOutlineItem } from '../../utils/markdownHeadingIds'
+import { navigateMarkdownLink } from '../../utils/markdownLinkNavigation'
 import { listenForMarkdownCommands } from './markdownCommandEvents'
 import {
   hasTrailingMarkdownHardBreak,
@@ -118,6 +120,10 @@ interface MdWysiwygEditorProps {
     requestId: number
   } | null
   active?: boolean
+  onScrollToHeading?: (item: MdOutlineItem) => void
+  onJumpSourceLine?: (line: number) => void
+  onLinkNotice?: (message: string) => void
+  onRegisterCanonicalGetter?: (getter: (() => string | null) | null) => void
 }
 
 interface WysiwygSurfaceState {
@@ -187,6 +193,10 @@ function MdWysiwygEditorInner({
   codeFontSize = DEFAULT_READING_PREFERENCES.codeFontSize,
   outlineTarget,
   active = true,
+  onScrollToHeading,
+  onJumpSourceLine,
+  onLinkNotice,
+  onRegisterCanonicalGetter,
 }: MdWysiwygEditorProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
@@ -241,6 +251,7 @@ function MdWysiwygEditorInner({
   const [tableSizeOpen, setTableSizeOpen] = useState(false)
   const [viewReady, setViewReady] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [ctrlLinkMode, setCtrlLinkMode] = useState(false)
   const [imageError, setImageError] = useState<string | null>(null)
   const [linkDialog, setLinkDialog] = useState<{
     mode: 'insert' | 'edit'
@@ -414,7 +425,51 @@ function MdWysiwygEditorInner({
     let lastScrollPosition: EditorScrollPosition | null = null
     let lastMarkdown = normalizeWysiwygMarkdown(useEditorStore.getState().content)
     let hydratingMarkdown = true
+    userEditRef.current = false
     const markUserEdit = () => {
+      userEditRef.current = true
+    }
+    const markUserEditOnKeyDown = (event: KeyboardEvent) => {
+      const key = event.key
+      if (
+        key === 'Control' ||
+        key === 'Meta' ||
+        key === 'Shift' ||
+        key === 'Alt' ||
+        key === 'AltGraph' ||
+        key === 'CapsLock' ||
+        key === 'Escape' ||
+        key === 'ArrowUp' ||
+        key === 'ArrowDown' ||
+        key === 'ArrowLeft' ||
+        key === 'ArrowRight' ||
+        key === 'Home' ||
+        key === 'End' ||
+        key === 'PageUp' ||
+        key === 'PageDown' ||
+        /^F\d{1,2}$/.test(key)
+      ) {
+        return
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        const lower = key.toLowerCase()
+        // Only treat actual editing shortcuts as user edits; ignore Ctrl+Click prep, Ctrl+C/F/A/S/zoom, etc.
+        if (
+          lower !== 'x' &&
+          lower !== 'v' &&
+          lower !== 'z' &&
+          lower !== 'y' &&
+          lower !== 'b' &&
+          lower !== 'i' &&
+          lower !== 'u' &&
+          lower !== 'k' &&
+          key !== 'Backspace' &&
+          key !== 'Delete' &&
+          key !== 'Enter'
+        ) {
+          return
+        }
+      }
       userEditRef.current = true
     }
     const placeTableCaret = (event: PointerEvent) => {
@@ -567,6 +622,14 @@ function MdWysiwygEditorInner({
         registerFrontmatterStringify(ctx)
         registerWysiwygLineBreakStringify(ctx)
         registerTocStringify(ctx)
+        ctx.update(remarkStringifyOptionsCtx, (prev) => ({
+          ...prev,
+          bullet: '-',
+          rule: '-',
+          listItemIndent: 'one',
+          emphasis: '*',
+          strong: '*',
+        }))
       })
       // 任务列表键盘处理需先于 commonmark 的通用列表 Enter 快捷键注册。
       .use(taskListPlugin)
@@ -639,13 +702,29 @@ function MdWysiwygEditorInner({
         // view 就绪后触发跳转 effect 补执行（初始化窗口期内的双击/大纲点击不再丢失）
         if (viewRef.current) {
           setViewReady(true)
+          onRegisterCanonicalGetter?.(() => {
+            if (disposed || !viewRef.current) return null
+            try {
+              const serializer = editor.ctx.get(serializerCtx)
+              const serialized = serializer(viewRef.current.state.doc)
+              const lastBlock = viewRef.current.state.doc.lastChild
+              return normalizeWysiwygMarkdown(
+                preserveTrailingMarkdownHardBreak(
+                  serialized,
+                  lastBlock?.lastChild?.type.name === 'hardbreak',
+                ),
+              )
+            } catch {
+              return null
+            }
+          })
           scrollContainer = root.closest<HTMLElement>('.flux-scroll')
           restoreSurfaceState()
           root.addEventListener('keyup', saveSurfaceState)
           root.addEventListener('mouseup', saveSurfaceState)
           root.addEventListener('focusout', saveSurfaceState)
           root.addEventListener('beforeinput', markUserEdit)
-          root.addEventListener('keydown', markUserEdit)
+          root.addEventListener('keydown', markUserEditOnKeyDown)
           root.addEventListener('paste', markUserEdit)
           root.addEventListener('drop', markUserEdit)
           root.addEventListener('pointerdown', placeTableCaret, true)
@@ -716,7 +795,7 @@ function MdWysiwygEditorInner({
       root.removeEventListener('mouseup', saveSurfaceState)
       root.removeEventListener('focusout', saveSurfaceState)
       root.removeEventListener('beforeinput', markUserEdit)
-      root.removeEventListener('keydown', markUserEdit)
+      root.removeEventListener('keydown', markUserEditOnKeyDown)
       root.removeEventListener('paste', markUserEdit)
       root.removeEventListener('drop', markUserEdit)
       root.removeEventListener('pointerdown', placeTableCaret, true)
@@ -730,6 +809,7 @@ function MdWysiwygEditorInner({
         editorRef.current = null
         viewRef.current = null
       }
+      onRegisterCanonicalGetter?.(null)
       setViewReady(false)
       const queueDestroy = lifecycleQueueRef.current
         .catch((error: unknown) => {
@@ -1096,11 +1176,71 @@ function MdWysiwygEditorInner({
     [insertImageFiles],
   )
 
+  useEffect(() => {
+    if (!active) {
+      setCtrlLinkMode(false)
+      return
+    }
+    const updateMod = (event: KeyboardEvent) => {
+      setCtrlLinkMode(event.ctrlKey || event.metaKey)
+    }
+    const clearMod = () => setCtrlLinkMode(false)
+    window.addEventListener('keydown', updateMod)
+    window.addEventListener('keyup', updateMod)
+    window.addEventListener('blur', clearMod)
+    return () => {
+      window.removeEventListener('keydown', updateMod)
+      window.removeEventListener('keyup', updateMod)
+      window.removeEventListener('blur', clearMod)
+    }
+  }, [active])
+
+  const handleLinkMouseDownCapture = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      if (!(event.ctrlKey || event.metaKey) || event.button !== 0) return
+      const target = event.target instanceof Element ? event.target : null
+      if (!target?.closest('a[href]')) return
+      event.preventDefault()
+      event.stopPropagation()
+    },
+    [],
+  )
+
+  const handleContainerClick = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      if ((event.ctrlKey || event.metaKey) && event.button === 0) {
+        const target = event.target instanceof Element ? event.target : null
+        const anchor = target?.closest('a[href]') as HTMLAnchorElement | null
+        const href = anchor?.getAttribute('href')?.trim()
+        if (href) {
+          event.preventDefault()
+          event.stopPropagation()
+          void navigateMarkdownLink({
+            href,
+            currentFile,
+            content: useEditorStore.getState().content,
+            surface: 'wysiwyg',
+            onScrollWysiwygHeading: onScrollToHeading,
+            onJumpSourceLine: onJumpSourceLine ?? ((line) => useEditorStore.getState().requestJumpToOutlineLine(line)),
+            onNotice: (message) => {
+              if (onLinkNotice) onLinkNotice(message)
+              else setImageError(message)
+            },
+          })
+          return
+        }
+      }
+      refreshTableTools()
+    },
+    [currentFile, onJumpSourceLine, onLinkNotice, onScrollToHeading, refreshTableTools],
+  )
+
   return (
     <div
-      className={`flux-milkdown-editor ${theme === 'dark' ? 'dark' : 'light'}`}
+      className={`flux-milkdown-editor ${theme === 'dark' ? 'dark' : 'light'}${ctrlLinkMode ? ' is-ctrl-link-mode' : ''}`}
       onContextMenu={handleContextMenu}
-      onClick={refreshTableTools}
+      onMouseDownCapture={handleLinkMouseDownCapture}
+      onClick={handleContainerClick}
       onKeyUp={refreshTableTools}
       onPasteCapture={handleImagePaste}
       onDropCapture={handleImageDrop}

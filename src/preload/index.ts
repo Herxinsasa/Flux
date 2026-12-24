@@ -1,14 +1,14 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
 import { buildLocalMediaUrl } from '../shared/local-media-url'
-import type { AppearanceSnapshot, AppearanceUpdate, CloseRequest, CloseResult, DocumentCredential, DocumentReservationRequest, SaveTextRequest, WindowCreateRequest, WindowInitialization } from '../shared/types'
+import type { AppearanceSnapshot, AppearanceUpdate, CloseRequest, CloseResult, DocumentCredential, DocumentReservationRequest, SaveAsRequest, SaveTextRequest, WindowCreateRequest, WindowInitialization } from '../shared/types'
 import type { ReviewExportRequest, ReviewLoadRequest, ReviewSaveRequest } from '../shared/review'
 
 const electronAPI = {
   app: {
     getVersion: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_VERSION),
-    onOpenFile: (callback: (filePath: string) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, filePath: string) => callback(filePath)
+    onOpenFile: (callback: (filePath: string, anchor?: string) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, filePath: string, anchor?: string) => callback(filePath, anchor)
       ipcRenderer.on(IPC_CHANNELS.APP_OPEN_FILE, listener)
       return () => ipcRenderer.removeListener(IPC_CHANNELS.APP_OPEN_FILE, listener)
     },
@@ -33,6 +33,7 @@ const electronAPI = {
   window: {
     create: (request: WindowCreateRequest) => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_CREATE, request),
     ready: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_READY),
+    initialDocumentReady: () => ipcRenderer.send(IPC_CHANNELS.WINDOW_INITIAL_DOCUMENT_READY),
     workspaceChanged: (workspaceRoot: string | null, revision: number) => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_WORKSPACE_CHANGED, { workspaceRoot, revision }),
     workspaceSnapshot: (requestId: string, workspaceRoot: string | null, revision: number) => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_WORKSPACE_SNAPSHOT, { requestId, workspaceRoot, revision }),
     onWorkspaceQuery: (callback: (payload: { requestId: string }) => void) => {
@@ -69,6 +70,7 @@ const electronAPI = {
     record: (itemPath: string, kind: 'file' | 'folder') =>
       ipcRenderer.invoke(IPC_CHANNELS.RECENT_RECORD, itemPath, kind),
     remove: (itemPath: string) => ipcRenderer.invoke(IPC_CHANNELS.RECENT_REMOVE, itemPath),
+    clear: () => ipcRenderer.invoke(IPC_CHANNELS.RECENT_CLEAR),
   },
   review: {
     load: (request: ReviewLoadRequest) => ipcRenderer.invoke(IPC_CHANNELS.REVIEW_LOAD, request),
@@ -125,6 +127,7 @@ const electronAPI = {
     write: (filePath: string, content: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.FILE_WRITE, filePath, content),
     saveText: (request: SaveTextRequest) => ipcRenderer.invoke(IPC_CHANNELS.FILE_SAVE_TEXT, request),
+    saveAs: (request: SaveAsRequest) => ipcRenderer.invoke(IPC_CHANNELS.FILE_SAVE_AS, request),
     getFilePath: (file: File) => webUtils.getPathForFile(file),
   },
   settings: {
@@ -198,6 +201,10 @@ const electronAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.EXPORT_REPORT, content, defaultName),
     pdf: (request: import('../shared/revision-pdf').PdfExportRequest) =>
       ipcRenderer.invoke(IPC_CHANNELS.EXPORT_PDF, request),
+    html: (request: import('../shared/revision-pdf').PdfExportRequest) =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPORT_HTML, request),
+    png: (request: import('../shared/revision-pdf').PdfExportRequest) =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXPORT_PNG, request),
   },
   git: {
     readHeadFile: (filePath: string) =>

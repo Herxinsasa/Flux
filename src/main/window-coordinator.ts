@@ -21,6 +21,10 @@ type WindowState = {
   workspaceRevision: number
   ready: boolean
   readyPending: Promise<IpcResponse<{ ready: true }>> | null
+  windowReady?: boolean
+  initialDocReady?: boolean
+  onInitialDocReady?: () => void
+  onWindowReady?: () => void
   pending: DocumentCredential[]
   abort: AbortController
 }
@@ -43,7 +47,12 @@ export class WindowCoordinator {
   >()
   private readonly readyWaiters = new Map<number, Set<() => void>>()
 
-  constructor(private readonly makeWindow: (workspaceRoot: string | null) => BrowserWindow) {}
+  constructor(
+    private readonly makeWindow: (
+      workspaceRoot: string | null,
+      options?: { hasInitialFile?: boolean },
+    ) => BrowserWindow,
+  ) {}
 
   register(window: BrowserWindow, workspaceRoot: string | null): void {
     const id = window.webContents.id
@@ -57,6 +66,10 @@ export class WindowCoordinator {
       abort: new AbortController(),
     }
     this.states.set(id, state)
+    window.once?.('ready-to-show', () => {
+      state.windowReady = true
+      state.onWindowReady?.()
+    })
     window.on('focus', () => {
       const index = this.recent.indexOf(id)
       if (index >= 0) this.recent.splice(index, 1)
@@ -165,12 +178,20 @@ export class WindowCoordinator {
     )
   }
 
-  private focus(ownerId: number, filePath: string): void {
+  isOwnedByOther(ownerId: number, filePath: string): boolean {
+    return this.ownership.isOwnedByOther(ownerId, filePath)
+  }
+
+  private focus(ownerId: number, filePath: string, anchor?: string): void {
     const owner = this.states.get(ownerId)?.window
     if (!owner || owner.isDestroyed()) throw new Error('Document owner is unavailable')
     if (owner.isMinimized()) owner.restore()
     owner.focus()
-    owner.webContents.send(IPC_CHANNELS.APP_OPEN_FILE, filePath)
+    if (anchor) {
+      owner.webContents.send(IPC_CHANNELS.APP_OPEN_FILE, filePath, anchor)
+    } else {
+      owner.webContents.send(IPC_CHANNELS.APP_OPEN_FILE, filePath)
+    }
   }
 
   private error(error: unknown): IpcResponse {
@@ -194,15 +215,16 @@ export class WindowCoordinator {
       (request.workspaceRoot !== null &&
         (typeof request.workspaceRoot !== 'string' || !path.isAbsolute(request.workspaceRoot))) ||
       (request.filePath !== undefined &&
-        (typeof request.filePath !== 'string' || !path.isAbsolute(request.filePath)))
+        (typeof request.filePath !== 'string' || !path.isAbsolute(request.filePath))) ||
+      (request.anchor !== undefined && typeof request.anchor !== 'string')
     ) {
       return { success: false, code: 'INVALID_DATA', error: 'Invalid window request' }
     }
     let target: BrowserWindow | undefined
     try {
-      target = this.makeWindow(request.workspaceRoot)
+      target = this.makeWindow(request.workspaceRoot, { hasInitialFile: Boolean(request.filePath) })
       if (!request.filePath) {
-        this.revealWhenReady(target)
+        this.revealWhenReady(target, true)
         return { success: true, data: { created: true } }
       }
       const state = this.states.get(target.webContents.id)
@@ -223,12 +245,16 @@ export class WindowCoordinator {
       }
       if (result.status === 'focused') {
         target.destroy()
-        this.focus(result.ownerId, result.filePath)
+        this.focus(result.ownerId, result.filePath, request.anchor)
         return { success: true, data: { created: false, focused: true } }
       }
-      state.pending.push({ filePath: result.filePath, reservationId: result.reservationId })
+      state.pending.push({
+        filePath: result.filePath,
+        reservationId: result.reservationId,
+        ...(request.anchor ? { anchor: request.anchor } : {}),
+      })
       this.flush(state)
-      this.revealWhenReady(target)
+      this.revealWhenReady(target, true)
       return { success: true, data: { created: true } }
     } catch (error) {
       if (target && !target.isDestroyed()) target.destroy()
@@ -236,7 +262,7 @@ export class WindowCoordinator {
     }
   }
 
-  private revealWhenReady(target: BrowserWindow): void {
+  private revealWhenReady(target: BrowserWindow, waitForInitialDoc = false): void {
     const showSafely = () => {
       if (target.isDestroyed()) return
       if (typeof target.isVisible === 'function' && target.isVisible()) return
@@ -246,11 +272,33 @@ export class WindowCoordinator {
       showSafely()
       return
     }
+    const state = this.states.get(target.webContents.id)
     let settled = false
-    const onReady = () => {
-      if (settled) return
+    let windowReady = Boolean(state?.windowReady)
+    let initialDocFallbackTimer: ReturnType<typeof setTimeout> | undefined
+    const tryReveal = () => {
+      if (settled || !windowReady) return
+      if (waitForInitialDoc && !state?.initialDocReady) return
       cleanup()
       showSafely()
+    }
+    const onInitialDocReady = () => {
+      tryReveal()
+    }
+    const onReady = () => {
+      if (settled) return
+      windowReady = true
+      if (!waitForInitialDoc || state?.initialDocReady) {
+        tryReveal()
+        return
+      }
+      clearTimeout(fallbackTimer)
+      initialDocFallbackTimer = setTimeout(() => {
+        if (settled) return
+        cleanup()
+        showSafely()
+      }, 800)
+      initialDocFallbackTimer.unref?.()
     }
     const onClosed = () => {
       cleanup()
@@ -258,8 +306,21 @@ export class WindowCoordinator {
     const cleanup = () => {
       settled = true
       clearTimeout(fallbackTimer)
+      if (initialDocFallbackTimer) clearTimeout(initialDocFallbackTimer)
+      if (state && state.onInitialDocReady === onInitialDocReady) {
+        state.onInitialDocReady = undefined
+      }
+      if (state && state.onWindowReady === onReady) {
+        state.onWindowReady = undefined
+      }
       target.removeListener?.('ready-to-show', onReady)
       target.removeListener?.('closed', onClosed)
+    }
+    if (waitForInitialDoc && state) {
+      state.onInitialDocReady = onInitialDocReady
+    }
+    if (state) {
+      state.onWindowReady = onReady
     }
     const fallbackTimer = setTimeout(() => {
       if (settled) return
@@ -267,7 +328,11 @@ export class WindowCoordinator {
       showSafely()
     }, 1500)
     fallbackTimer.unref?.()
-    target.once('ready-to-show', onReady)
+    if (windowReady) {
+      onReady()
+    } else {
+      target.once('ready-to-show', onReady)
+    }
     target.once('closed', onClosed)
   }
 
@@ -370,6 +435,12 @@ export class WindowCoordinator {
         return { success: true, data: { accepted: true } }
       },
     )
+    ipcMain.on(IPC_CHANNELS.WINDOW_INITIAL_DOCUMENT_READY, (event) => {
+      const state = sender(event.sender)
+      if (!state) return
+      state.initialDocReady = true
+      state.onInitialDocReady?.()
+    })
     ipcMain.handle(IPC_CHANNELS.WINDOW_READY, async (event) => {
       const state = sender(event.sender)
       if (!state) return { success: false, code: 'INVALID_DATA', error: 'Invalid sender' }

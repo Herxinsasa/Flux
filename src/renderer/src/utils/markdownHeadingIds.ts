@@ -90,7 +90,7 @@ export function findNearestHeadingIdForLine(content: string, line: number): stri
   return candidate?.id ?? outline[0]?.id ?? null
 }
 
-function headingSlug(text: string): string {
+export function headingSlug(text: string): string {
   const slug = text
     .trim()
     .toLocaleLowerCase()

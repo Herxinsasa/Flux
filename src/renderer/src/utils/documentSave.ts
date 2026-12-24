@@ -1,4 +1,7 @@
 import { normalizeDocumentPath, useEditorStore } from '../stores/editorStore'
+import { useFileStore } from '../stores/fileStore'
+import { useRevisionStore } from '../stores/revisionStore'
+import { beginDocumentOperation } from './documentOperations'
 import { flushPendingEditorDraft } from './editorDraftBuffer'
 import { discardDocumentBackup } from './documentBackup'
 import { captureEditableFocus } from './editorFocus'
@@ -16,6 +19,7 @@ async function reloadDocumentFromDisk(filePath: string): Promise<boolean> {
   }
 
   useEditorStore.getState().setDocumentSnapshot(filePath, response.data)
+  useRevisionStore.getState().clearDocument(filePath)
   return true
 }
 
@@ -69,3 +73,101 @@ export async function saveDocument(filePath?: string): Promise<boolean> {
 }
 
 export const saveActiveDocument = (): Promise<boolean> => saveDocument()
+
+/**
+ * Save the active document to a user-chosen path (Typora-style Save As).
+ * Switches the active document session to the newly saved file without losing content.
+ */
+export async function saveActiveDocumentAs(): Promise<boolean> {
+  const finishOp = beginDocumentOperation()
+  if (!finishOp) return false
+  try {
+    flushPendingEditorDraft()
+    const editorState = useEditorStore.getState()
+    const fileState = useFileStore.getState()
+    const key = editorState.activeDocumentPath
+    const session = key ? editorState.documentSessions[key] : undefined
+    if (!session || session.sampled || session.mode === 'log') return false
+
+    const sourceFilePath = session.filePath
+    const sourceKey = normalizeDocumentPath(sourceFilePath)
+    const savedContent = session.draft
+    const savedGeneration = session.editGeneration ?? 0
+    const encoding = session.snapshot?.encoding ?? 'utf8'
+    const lineEnding = session.snapshot?.lineEnding ?? 'lf'
+    const expectedVersion = session.snapshot?.version
+
+    const res = await window.electronAPI.file.saveAs({
+      content: savedContent,
+      defaultPath: sourceFilePath || fileState.currentFile || 'untitled.md',
+      encoding,
+      lineEnding,
+      sourceFilePath,
+      expectedVersion,
+    })
+    if (!res?.success) {
+      window.alert(res?.error ? `另存为失败：${res.error}` : '另存为失败，请稍后重试')
+      return false
+    }
+    if (res.data?.cancelled || !res.data?.filePath) return false
+
+    const targetPath = res.data.filePath
+    const sameAsSource = normalizeDocumentPath(targetPath) === sourceKey
+    await window.electronAPI.recent?.record?.(targetPath, 'file')?.catch?.(() => undefined)
+    if (sameAsSource) {
+      const reloaded = await reloadDocumentFromDisk(targetPath)
+      if (reloaded) {
+        const latestSource = useEditorStore.getState().documentSessions[sourceKey]
+        if ((latestSource?.editGeneration ?? 0) === savedGeneration) {
+          await discardDocumentBackup(sourceFilePath)
+        }
+      }
+      return reloaded
+    }
+
+    // Reserve and verify target document BEFORE clearing dirty state / backup on source.
+    let targetCredential: import('../../../shared/types').DocumentCredential | undefined
+    if (window.electronAPI.document?.reserve) {
+      const reservation = await window.electronAPI.document.reserve({
+        filePath: targetPath,
+        purpose: 'open',
+      })
+      if (!reservation?.success || !reservation.data) {
+        window.alert(reservation?.error ? `打开另存文件失败：${reservation.error}` : '打开另存文件失败')
+        return false
+      }
+      if (reservation.data.status === 'focused') {
+        return false
+      }
+      targetCredential = {
+        filePath: reservation.data.filePath,
+        reservationId: reservation.data.reservationId,
+      }
+    }
+
+    const readRes = await window.electronAPI.file.readText(targetPath)
+    if (!readRes?.success || !readRes.data) {
+      if (targetCredential) {
+        await window.electronAPI.document?.release?.(targetCredential)?.catch?.(() => undefined)
+      }
+      window.alert(readRes?.error ? `读取另存文件失败：${readRes.error}` : '读取另存文件失败')
+      return false
+    }
+
+    // Only revert source draft & backup once target is verified readable and reserved.
+    // Do NOT commit savedContent onto sourceFilePath (disk still holds source's original content).
+    const latestSource = useEditorStore.getState().documentSessions[sourceKey]
+    const canClearSource =
+      Boolean(latestSource) && (latestSource?.editGeneration ?? 0) === savedGeneration
+    if (canClearSource) {
+      useEditorStore.getState().discardDocumentChanges(sourceFilePath)
+      useRevisionStore.getState().clearDocument(sourceFilePath)
+      await discardDocumentBackup(sourceFilePath)
+    }
+
+    await useFileStore.getState().openFile(targetPath, targetCredential)
+    return normalizeDocumentPath(useFileStore.getState().currentFile ?? '') === normalizeDocumentPath(targetPath)
+  } finally {
+    finishOp()
+  }
+}

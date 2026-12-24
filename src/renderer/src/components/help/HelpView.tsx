@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { ArrowLeft } from 'lucide-react'
 import { MdPreview } from '../editor/MdPreview'
 import helpContent from '../../help/help-content.md?raw'
 import { parseMarkdownOutline, type MdOutlineItem } from '../../utils/markdownHeadingIds'
@@ -19,31 +20,13 @@ export function HelpView({ onBack }: HelpViewProps) {
 
   return (
     <div className="flex flex-col h-full bg-[var(--bg-primary)]">
-      <div
-        className="flex items-center gap-3 shrink-0 border-b border-[var(--border-visible)]"
-        style={{ padding: '20px 24px' }}
-      >
-        <button
-          onClick={onBack}
-          className="flex items-center gap-1 rounded-[var(--radius-sm)] bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:bg-[var(--hover)] hover:border-[var(--border-visible)] transition-colors"
-          style={{ padding: '6px 10px', fontSize: 13, fontFamily: 'var(--font-ui)', cursor: 'pointer' }}
-        >
-          返回
+      <header className="flux-settings-header">
+        <button type="button" onClick={onBack} className="flux-settings-back-btn">
+          <ArrowLeft size={15} aria-hidden="true" />
+          <span>返回</span>
         </button>
-        <h1
-          style={{
-            fontSize: 17,
-            fontWeight: 600,
-            fontFamily: 'var(--font-ui)',
-            color: 'var(--text-primary)',
-            margin: 0,
-            flex: 1,
-            minWidth: 0,
-          }}
-        >
-          帮助中心
-        </h1>
-      </div>
+        <h1 className="flux-settings-title">帮助中心</h1>
+      </header>
 
       <div className="flex-1 min-h-0 flex overflow-hidden">
         <aside

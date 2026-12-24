@@ -112,7 +112,22 @@ describe('WYSIWYG TOC', () => {
     expect(optionsFactory().handlers.toc()).toBe('[TOC]')
   })
 
-  it('jumps to the selected heading and focuses the editor', () => {
+  it('ignores plain click and jumps on Ctrl/Cmd+click without losing scroll position', () => {
+    const scrollTo = vi.fn()
+    const scrollContainer = document.createElement('div')
+    scrollContainer.className = 'flux-scroll'
+    scrollContainer.scrollTo = scrollTo
+    scrollContainer.getBoundingClientRect = () =>
+      ({ top: 100, bottom: 500, left: 0, right: 600, width: 600, height: 400, x: 0, y: 100, toJSON: () => ({}) }) as DOMRect
+
+    const editorDom = document.createElement('div')
+    const focusSpy = vi.spyOn(editorDom, 'focus')
+    scrollContainer.appendChild(editorDom)
+
+    const headingDom = document.createElement('h2')
+    headingDom.getBoundingClientRect = () =>
+      ({ top: 420, bottom: 450, left: 0, right: 600, width: 600, height: 30, x: 0, y: 420, toJSON: () => ({}) }) as DOMRect
+
     const state = {
       doc: documentWithHeadings(),
       tr: {
@@ -121,9 +136,12 @@ describe('WYSIWYG TOC', () => {
       },
     }
     const editorView = {
+      dom: editorDom,
       state,
       dispatch: vi.fn(),
       focus: vi.fn(),
+      nodeDOM: vi.fn().mockReturnValue(headingDom),
+      domAtPos: vi.fn().mockReturnValue({ node: headingDom, offset: 0 }),
     }
     const factory = (
       tocNodeView as {
@@ -133,11 +151,17 @@ describe('WYSIWYG TOC', () => {
     const nodeView = factory({}, editorView)
     const links = [...nodeView.dom.querySelectorAll<HTMLButtonElement>('.markdown-toc-link')]
 
-    links[1]?.click()
+    // Plain single-click should NOT jump or focus editor (no stray cursor on line 1)
+    links[1]?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(editorView.dispatch).not.toHaveBeenCalled()
+    expect(focusSpy).not.toHaveBeenCalled()
 
+    // Ctrl+left-click jumps smoothly to the heading
+    links[1]?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }))
     expect(near).toHaveBeenCalledWith(state.doc.resolve(6))
     expect(state.tr.setSelection).toHaveBeenCalledWith({ type: 'near' })
     expect(editorView.dispatch).toHaveBeenCalledWith(state.tr)
-    expect(editorView.focus).toHaveBeenCalled()
+    expect(scrollTo).toHaveBeenCalledWith({ top: 296, behavior: 'smooth' })
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true })
   })
 })

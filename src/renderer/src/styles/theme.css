@@ -153,6 +153,23 @@
   --rev-del-fg: #f59c9c;
   --rev-del-bar: #e86b6b;
   --rev-mod-bar: #e4b562;
+  /* CompareView Scheme B: restrained row tint + high-focus word highlight */
+  --diff-add-row-bg: #1b2822;
+  --diff-add-bar: #2fd175;
+  --diff-add-row-fg: #d6e4dc;
+  --diff-add-ln: #5d8d72;
+  --diff-add-sign: #4ade80;
+  --diff-add-word-bg: #1f7a44;
+  --diff-add-word-fg: #f3fff7;
+  --diff-add-word-ring: rgba(74, 222, 128, 0.55);
+  --diff-del-row-bg: #2c1e20;
+  --diff-del-bar: #f2645a;
+  --diff-del-row-fg: #e6d4d6;
+  --diff-del-ln: #a16568;
+  --diff-del-sign: #fb7185;
+  --diff-del-word-bg: #8f2d32;
+  --diff-del-word-fg: #fff5f5;
+  --diff-del-word-ring: rgba(251, 113, 133, 0.55);
   --popover-bg: #2b2b2f;
   --popover-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
@@ -233,7 +250,7 @@
 }
 
 .flux-cm-fold-marker.is-open {
-  opacity: 0;
+  opacity: 0.45;
 }
 
 .cm-editor .cm-gutters:hover .flux-cm-fold-marker.is-open,
@@ -385,6 +402,14 @@
 }
 .flux-scroll.flux-scroll--panel::-webkit-scrollbar-track {
   background: var(--bg-panel);
+}
+
+/* 轨道与 --bg-primary 一致（首页 DropZone 等主视图区域） */
+.flux-scroll.flux-scroll--primary {
+  scrollbar-color: var(--border-visible) var(--bg-primary);
+}
+.flux-scroll.flux-scroll--primary::-webkit-scrollbar-track {
+  background: var(--bg-primary);
 }
 
 /* 设置页：macOS 柔和卡片风格 + 预留滚动槽防挤压 */
@@ -821,6 +846,23 @@
   --rev-del-fg: #b82929;
   --rev-del-bar: #d93838;
   --rev-mod-bar: #c98a18;
+  /* CompareView light crisp palette */
+  --diff-add-row-bg: rgba(26, 158, 79, 0.11);
+  --diff-add-bar: #1a9e4f;
+  --diff-add-row-fg: var(--text-primary);
+  --diff-add-ln: #1d7a42;
+  --diff-add-sign: #147a3e;
+  --diff-add-word-bg: rgba(26, 158, 79, 0.34);
+  --diff-add-word-fg: #0b4623;
+  --diff-add-word-ring: rgba(26, 158, 79, 0.35);
+  --diff-del-row-bg: rgba(217, 56, 56, 0.10);
+  --diff-del-bar: #d93838;
+  --diff-del-row-fg: var(--text-primary);
+  --diff-del-ln: #b53434;
+  --diff-del-sign: #b82929;
+  --diff-del-word-bg: rgba(217, 56, 56, 0.30);
+  --diff-del-word-fg: #7f1212;
+  --diff-del-word-ring: rgba(217, 56, 56, 0.32);
   --popover-bg: #ffffff;
   --popover-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.08);
 }
@@ -924,12 +966,48 @@
   color: var(--text-tertiary);
 }
 
+.log-line {
+  padding-right: 16px;
+}
+
 .log-line:hover {
   background: var(--hover);
 }
 
 [data-theme='light'] .log-line:hover {
   background: var(--hover);
+}
+
+.log-token-timestamp {
+  color: var(--text-tertiary);
+}
+
+.log-token-level {
+  font-weight: 600;
+}
+
+.log-line--fatal {
+  background: rgba(232, 122, 138, 0.14);
+}
+
+.log-line--error {
+  background: rgba(232, 131, 122, 0.11);
+}
+
+.log-line--warn {
+  background: rgba(236, 213, 138, 0.09);
+}
+
+[data-theme='light'] .log-line--fatal {
+  background: rgba(164, 14, 38, 0.08);
+}
+
+[data-theme='light'] .log-line--error {
+  background: rgba(207, 34, 46, 0.07);
+}
+
+[data-theme='light'] .log-line--warn {
+  background: rgba(154, 103, 0, 0.07);
 }
 
 /* ------------------------------------------------------------------ */
@@ -4186,11 +4264,37 @@ html, body {
 }
 
 .flux-diff-cell.is-add {
-  background: var(--rev-add-bg);
+  background: var(--diff-add-row-bg);
+  box-shadow: inset 3px 0 0 var(--diff-add-bar);
+  color: var(--diff-add-row-fg);
 }
 
 .flux-diff-cell.is-del {
-  background: var(--rev-del-bg);
+  background: var(--diff-del-row-bg);
+  box-shadow: inset 3px 0 0 var(--diff-del-bar);
+  color: var(--diff-del-row-fg);
+}
+
+.flux-diff-cell.is-add .flux-diff-lineno,
+.flux-diff-unified-row.is-add .flux-diff-lineno {
+  color: var(--diff-add-ln);
+}
+
+.flux-diff-cell.is-del .flux-diff-lineno,
+.flux-diff-unified-row.is-del .flux-diff-lineno {
+  color: var(--diff-del-ln);
+}
+
+.flux-diff-cell.is-add .flux-diff-sign,
+.flux-diff-unified-row.is-add .flux-diff-sign {
+  color: var(--diff-add-sign);
+  font-weight: 700;
+}
+
+.flux-diff-cell.is-del .flux-diff-sign,
+.flux-diff-unified-row.is-del .flux-diff-sign {
+  color: var(--diff-del-sign);
+  font-weight: 700;
 }
 
 .flux-diff-cell.is-empty {
@@ -4235,11 +4339,15 @@ html, body {
 }
 
 .flux-diff-unified-row.is-add {
-  background: var(--rev-add-bg);
+  background: var(--diff-add-row-bg);
+  box-shadow: inset 3px 0 0 var(--diff-add-bar);
+  color: var(--diff-add-row-fg);
 }
 
 .flux-diff-unified-row.is-del {
-  background: var(--rev-del-bg);
+  background: var(--diff-del-row-bg);
+  box-shadow: inset 3px 0 0 var(--diff-del-bar);
+  color: var(--diff-del-row-fg);
 }
 
 .flux-diff-lineno {
@@ -4269,15 +4377,21 @@ html, body {
 }
 
 .flux-diff-word-add {
-  background: var(--rev-add-strong);
+  background: var(--diff-add-word-bg);
+  color: var(--diff-add-word-fg);
+  font-weight: 600;
   border-radius: 3px;
-  padding: 0 2px;
+  padding: 1px 4px;
+  box-shadow: 0 0 0 1px var(--diff-add-word-ring);
 }
 
 .flux-diff-word-del {
-  background: var(--rev-del-strong);
+  background: var(--diff-del-word-bg);
+  color: var(--diff-del-word-fg);
+  font-weight: 600;
   border-radius: 3px;
-  padding: 0 2px;
+  padding: 1px 4px;
+  box-shadow: 0 0 0 1px var(--diff-del-word-ring);
 }
 
 .flux-diff-stat-add {
@@ -4350,32 +4464,41 @@ html, body {
   cursor: pointer;
 }
 
-.flux-wysiwyg-rev-add {
-  background: var(--rev-add-bg);
-  color: var(--rev-add-fg);
-  border-radius: 4px;
-  padding: 1px 3px;
-  box-shadow: -3px 0 0 0 var(--rev-add-bar);
-  cursor: pointer;
-}
-
-.flux-wysiwyg-rev-add.flux-rev-node-mod {
+/* Word-style WYSIWYG Track Changes: clean left vertical bar on blocks + word-level inline marks */
+.flux-wysiwyg-rev-block-bar {
   box-shadow: -3px 0 0 0 var(--rev-mod-bar);
+  padding-left: 8px;
 }
 
-.flux-wysiwyg-rev-add.flux-rev-node-del {
+.flux-wysiwyg-rev-block-bar.flux-rev-node-add {
+  box-shadow: -3px 0 0 0 var(--rev-add-bar);
+}
+
+.flux-wysiwyg-rev-block-bar.flux-rev-node-del {
   box-shadow: -3px 0 0 0 var(--rev-del-bar);
 }
 
+.flux-wysiwyg-rev-add {
+  background: color-mix(in srgb, var(--rev-add-bg) 75%, transparent);
+  color: var(--rev-add-fg);
+  text-decoration: underline;
+  text-decoration-color: var(--rev-add-bar);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 2px;
+  border-radius: 2px;
+  padding: 0 1px;
+  cursor: pointer;
+}
+
 .flux-wysiwyg-rev-del-inline {
-  background: var(--rev-del-bg);
+  background: color-mix(in srgb, var(--rev-del-bg) 75%, transparent);
   color: var(--rev-del-fg);
   text-decoration: line-through;
   text-decoration-color: var(--rev-del-bar);
   text-decoration-thickness: 1.5px;
-  border-radius: 4px;
-  padding: 1px 3px;
-  margin-right: 4px;
+  border-radius: 2px;
+  padding: 0 2px;
+  margin: 0 1px;
   cursor: pointer;
 }
 
@@ -4383,17 +4506,19 @@ html, body {
   margin: 6px 0;
   padding: 4px 10px;
   border-left: 2.5px solid var(--rev-del-bar);
-  background: var(--rev-del-bg);
+  background: color-mix(in srgb, var(--rev-del-bg) 70%, transparent);
   color: var(--rev-del-fg);
   text-decoration: line-through;
   text-decoration-color: var(--rev-del-bar);
   border-radius: 0 4px 4px 0;
+  white-space: pre-wrap;
+  font-size: 0.94em;
   cursor: pointer;
 }
 
 .flux-wysiwyg-rev-simple {
   box-shadow: -3px 0 0 0 var(--rev-mod-bar);
-  padding-left: 4px;
+  padding-left: 8px;
   cursor: pointer;
 }
 
@@ -4426,4 +4551,22 @@ html, body {
     border-top: 1px solid var(--border-subtle);
     border-bottom: 1px solid var(--border-subtle);
   }
+}
+
+.flux-dialog-btn {
+  outline: none;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, opacity 140ms ease;
+}
+
+.flux-dialog-btn:focus {
+  outline: none;
+}
+
+.flux-dialog-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--bg-card), 0 0 0 4px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.flux-milkdown-editor.is-ctrl-link-mode .ProseMirror a {
+  cursor: pointer;
 }

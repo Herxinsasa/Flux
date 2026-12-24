@@ -2,7 +2,7 @@ import fs from 'fs'
 import path from 'path'
 import { ipcMain } from 'electron'
 import { IPC_CHANNELS } from '../../shared/ipc-channels'
-import { listRecentItems, recordRecentItem, removeRecentItem } from '../services/recent-service'
+import { clearRecentItems, listRecentItems, recordRecentItem, removeRecentItem } from '../services/recent-service'
 
 export function registerRecentHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.RECENT_LIST, () => ({ success: true, data: listRecentItems() }))
@@ -16,6 +16,10 @@ export function registerRecentHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.RECENT_REMOVE, (_event, itemPath: string) => {
     if (typeof itemPath !== 'string') return { success: false, error: 'Invalid recent item' }
     removeRecentItem(itemPath)
+    return { success: true }
+  })
+  ipcMain.handle(IPC_CHANNELS.RECENT_CLEAR, () => {
+    clearRecentItems()
     return { success: true }
   })
 }

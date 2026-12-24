@@ -34,6 +34,8 @@ export interface DocumentRevisionState {
   baselineSource: RevisionBaselineSource
   /** Locked once when tracking is first enabled; NOT cleared on ordinary Ctrl+S save (Q-002). */
   snapshotContent: string | null
+  /** Canonical WYSIWYG serialization staged at enable-time to avoid spurious formatting diffs on first edit. */
+  pendingCanonicalSnapshot: string | null
   /** Internal baseline overrides updated only on "接受"; NEVER touches disk or Git (Q-002). */
   baselineOverrides: Partial<Record<RevisionBaselineSource, string>>
   git: GitBaselineState
@@ -50,6 +52,7 @@ function createInitialDocState(): DocumentRevisionState {
     markupView: 'all',
     baselineSource: 'snapshot',
     snapshotContent: null,
+    pendingCanonicalSnapshot: null,
     baselineOverrides: {},
     git: {
       status: 'idle',
@@ -104,8 +107,19 @@ export function resolveEffectiveRevisionBaseline(
 interface RevisionStoreState {
   documents: Record<string, DocumentRevisionState>
   getDocument: (filePath: string) => DocumentRevisionState
-  setTracking: (filePath: string, enabled: boolean, currentContent: string) => void
-  toggleTracking: (filePath: string, currentContent: string) => void
+  setTracking: (
+    filePath: string,
+    enabled: boolean,
+    currentContent: string,
+    canonicalContent?: string | null,
+  ) => void
+  toggleTracking: (
+    filePath: string,
+    currentContent: string,
+    canonicalContent?: string | null,
+  ) => void
+  promoteCanonicalSnapshot: (filePath: string) => void
+  clearPendingCanonicalSnapshot: (filePath: string) => void
   setMarkupView: (filePath: string, view: RevisionMarkupView) => void
   setBaselineSource: (filePath: string, source: RevisionBaselineSource) => void
   freezeSavedBaseline: (filePath: string, content: string) => void
@@ -151,13 +165,18 @@ export const useRevisionStore = create<RevisionStoreState>((set, get) => ({
     return get().documents[key] ?? createInitialDocState()
   },
 
-  setTracking: (filePath, enabled, currentContent) => {
+  setTracking: (filePath, enabled, currentContent, canonicalContent) => {
     const key = normalizeDocumentPath(filePath)
     set((state) => {
       const prev = getOrCreate(state.documents, key)
       // Lock snapshot on first enable; turning OFF never discards snapshot or overrides (Q-001/Q-002).
-      const snapshotContent =
-        enabled && prev.snapshotContent === null ? currentContent : prev.snapshotContent
+      const lockingNewSnapshot = enabled && prev.snapshotContent === null
+      const snapshotContent = lockingNewSnapshot ? currentContent : prev.snapshotContent
+      const pendingCanonicalSnapshot = lockingNewSnapshot
+        ? canonicalContent && canonicalContent !== currentContent
+          ? canonicalContent
+          : null
+        : prev.pendingCanonicalSnapshot
       return {
         documents: {
           ...state.documents,
@@ -165,15 +184,51 @@ export const useRevisionStore = create<RevisionStoreState>((set, get) => ({
             ...prev,
             tracking: enabled,
             snapshotContent,
+            pendingCanonicalSnapshot,
           },
         },
       }
     })
   },
 
-  toggleTracking: (filePath, currentContent) => {
+  toggleTracking: (filePath, currentContent, canonicalContent) => {
     const prev = get().getDocument(filePath)
-    get().setTracking(filePath, !prev.tracking, currentContent)
+    get().setTracking(filePath, !prev.tracking, currentContent, canonicalContent)
+  },
+
+  promoteCanonicalSnapshot: (filePath) => {
+    const key = normalizeDocumentPath(filePath)
+    set((state) => {
+      const prev = state.documents[key]
+      if (!prev || prev.pendingCanonicalSnapshot === null) return {}
+      return {
+        documents: {
+          ...state.documents,
+          [key]: {
+            ...prev,
+            snapshotContent: prev.pendingCanonicalSnapshot,
+            pendingCanonicalSnapshot: null,
+          },
+        },
+      }
+    })
+  },
+
+  clearPendingCanonicalSnapshot: (filePath) => {
+    const key = normalizeDocumentPath(filePath)
+    set((state) => {
+      const prev = state.documents[key]
+      if (!prev || prev.pendingCanonicalSnapshot === null) return {}
+      return {
+        documents: {
+          ...state.documents,
+          [key]: {
+            ...prev,
+            pendingCanonicalSnapshot: null,
+          },
+        },
+      }
+    })
   },
 
   setMarkupView: (filePath, view) => {
@@ -305,6 +360,7 @@ export const useRevisionStore = create<RevisionStoreState>((set, get) => ({
           [key]: {
             ...prev,
             snapshotContent: source === 'snapshot' ? updatedBaseline : prev.snapshotContent,
+            pendingCanonicalSnapshot: null,
             baselineOverrides: {
               ...prev.baselineOverrides,
               [source]: updatedBaseline,
@@ -327,6 +383,7 @@ export const useRevisionStore = create<RevisionStoreState>((set, get) => ({
           [key]: {
             ...prev,
             snapshotContent: source === 'snapshot' ? currentContent : prev.snapshotContent,
+            pendingCanonicalSnapshot: null,
             baselineOverrides: {
               ...prev.baselineOverrides,
               [source]: currentContent,

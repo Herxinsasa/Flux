@@ -8,6 +8,19 @@
       const initialTheme = new URLSearchParams(window.location.search).get('theme')
       document.documentElement.dataset.theme = initialTheme === 'light' ? 'light' : 'dark'
     </script>
+    <style>
+      html, body, #root {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: #1c1c1e;
+      }
+      html[data-theme='light'],
+      html[data-theme='light'] body,
+      html[data-theme='light'] #root {
+        background: #f2f2f7;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

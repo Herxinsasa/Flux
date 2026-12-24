@@ -11,7 +11,7 @@ import {
   READING_CODE_FONT_SIZE_MIN,
   useSettingsStore,
 } from '../stores/settingsStore'
-import { saveActiveDocument } from '../utils/documentSave'
+import { saveActiveDocument, saveActiveDocumentAs } from '../utils/documentSave'
 import type { MarkdownCommandId } from '../components/editor/markdownCommandModel'
 import { dispatchMarkdownCommand } from '../components/editor/markdownCommandEvents'
 import { openNewWindow } from '../utils/windowActions'
@@ -163,11 +163,12 @@ export function useShortcuts() {
         return
       }
 
-      // Ctrl+S — 保存当前编辑器内容到磁盘（capture 优先于 contenteditable，避免被浏览器「保存网页」吃掉）
+      // Ctrl+Shift+S — 另存为；Ctrl+S — 保存当前编辑器内容到磁盘（capture 优先于 contenteditable）
       if (mod && e.key.toLowerCase() === 's') {
         e.preventDefault()
         e.stopPropagation()
-        void saveActiveDocument()
+        if (e.shiftKey) void saveActiveDocumentAs()
+        else void saveActiveDocument()
         return
       }
 

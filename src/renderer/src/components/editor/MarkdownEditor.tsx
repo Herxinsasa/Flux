@@ -21,6 +21,8 @@ import { CompareView } from './CompareView'
 import { VerticalResizeHandle } from '../layout/VerticalResizeHandle'
 import { useLayoutStore } from '../../stores/layoutStore'
 import type { MdOutlineItem } from '../../utils/markdownHeadingIds'
+import { resolveHeadingTargetForAnchor } from '../../utils/markdownLinkNavigation'
+import { FluxToast, type FluxToastState } from '../common/FluxToast'
 import { editorScrollRatio } from '../../utils/editorScrollPosition'
 import { flushPendingEditorDraft } from '../../utils/editorDraftBuffer'
 
@@ -92,6 +94,8 @@ export function MarkdownEditor() {
   })
   const docRevision = useRevisionStore((s) => s.documents[activeDocKey])
   const toggleTracking = useRevisionStore((s) => s.toggleTracking)
+  const promoteCanonicalSnapshot = useRevisionStore((s) => s.promoteCanonicalSnapshot)
+  const clearPendingCanonicalSnapshot = useRevisionStore((s) => s.clearPendingCanonicalSnapshot)
   const setMarkupView = useRevisionStore((s) => s.setMarkupView)
   const setBaselineSource = useRevisionStore((s) => s.setBaselineSource)
   const setGitBaselineLoading = useRevisionStore((s) => s.setGitBaselineLoading)
@@ -135,6 +139,7 @@ export function MarkdownEditor() {
   const outlineDragStartRef = useRef(outlineWidth)
   const outlineCollapsedInDragRef = useRef(false)
   const wysiwygScrollRef = useRef<HTMLDivElement>(null)
+  const wysiwygCanonicalGetterRef = useRef<(() => string | null) | null>(null)
   const sourceEditorViewRef = useRef<EditorView | null>(null)
   const gitRequestSeqRef = useRef(0)
   const fileRequestSeqRef = useRef(0)
@@ -145,6 +150,12 @@ export function MarkdownEditor() {
     occurrence: number
     requestId: number
   } | null>(null)
+  const [linkToast, setLinkToast] = useState<FluxToastState | null>(null)
+  const pendingNavigationAnchor = useEditorStore((s) => s.pendingNavigationAnchor)
+  const clearPendingNavigationAnchor = useEditorStore((s) => s.clearPendingNavigationAnchor)
+  const handleLinkNotice = useCallback((message: string) => {
+    setLinkToast({ message, variant: 'warn' })
+  }, [])
   const zoomPercent = getMarkdownZoomPercent()
   const contentZoom = readingPreferences.bodyFontSize / DEFAULT_READING_PREFERENCES.bodyFontSize
 
@@ -357,6 +368,28 @@ export function MarkdownEditor() {
     if (markdownEditSurface === 'source') setSourceMounted(true)
   }, [compareMode, markdownEditSurface])
 
+  const handleRegisterCanonicalGetter = useCallback((getter: (() => string | null) | null) => {
+    wysiwygCanonicalGetterRef.current = getter
+  }, [])
+
+  const handleWysiwygCommit = useCallback(
+    (nextMarkdown: string) => {
+      promoteCanonicalSnapshot(docKeyForStore)
+      setContent(nextMarkdown)
+    },
+    [docKeyForStore, promoteCanonicalSnapshot, setContent],
+  )
+
+  useEffect(() => {
+    if (
+      markdownEditSurface === 'source' &&
+      docRevision?.pendingCanonicalSnapshot &&
+      content !== docRevision.snapshotContent
+    ) {
+      clearPendingCanonicalSnapshot(docKeyForStore)
+    }
+  }, [clearPendingCanonicalSnapshot, content, docKeyForStore, docRevision?.pendingCanonicalSnapshot, docRevision?.snapshotContent, markdownEditSurface])
+
   const onOutlinePick = useCallback(
     (item: MdOutlineItem) => {
       setActiveOutlineId(item.id)
@@ -374,6 +407,48 @@ export function MarkdownEditor() {
     },
     [compareMode, docKeyForStore, markdownEditSurface, requestJumpToOutlineLine, setCompareMode],
   )
+
+  const handleJumpLineFromWysiwyg = useCallback(
+    (line: number) => {
+      setMarkdownEditSurface('source')
+      requestJumpToOutlineLine(line)
+    },
+    [requestJumpToOutlineLine, setMarkdownEditSurface],
+  )
+
+  useEffect(() => {
+    if (!pendingNavigationAnchor || !currentFile) return
+    const currentKey = normalizeDocumentPath(currentFile)
+    if (normalizeDocumentPath(pendingNavigationAnchor.filePath) !== currentKey) return
+    const editorState = useEditorStore.getState()
+    const session = editorState.documentSessions[currentKey]
+    if (editorState.activeDocumentPath !== currentKey || !session || (!session.snapshot && !session.sampled)) {
+      return
+    }
+    const target = resolveHeadingTargetForAnchor(content, pendingNavigationAnchor.anchor)
+    clearPendingNavigationAnchor()
+    if (!target) {
+      handleLinkNotice('未找到目标标题')
+      return
+    }
+    if (target.kind === 'outline') {
+      onOutlinePick(target.item)
+    } else if (markdownEditSurface === 'source') {
+      requestJumpToOutlineLine(target.line)
+    } else {
+      handleJumpLineFromWysiwyg(target.line)
+    }
+  }, [
+    clearPendingNavigationAnchor,
+    content,
+    currentFile,
+    handleJumpLineFromWysiwyg,
+    handleLinkNotice,
+    markdownEditSurface,
+    onOutlinePick,
+    pendingNavigationAnchor,
+    requestJumpToOutlineLine,
+  ])
 
   const handleAcceptActive = useCallback(() => {
     const target = hunks.find((h) => h.id === activeHunkId) ?? hunks[0]
@@ -562,7 +637,14 @@ export function MarkdownEditor() {
             aria-checked={tracking}
             aria-label="修订"
             className="flux-track-switch-btn"
-            onClick={() => toggleTracking(docKeyForStore, content)}
+            onClick={() => {
+              if (!tracking && markdownEditSurface === 'wysiwyg' && !useEditorStore.getState().isDirty) {
+                const canonical = wysiwygCanonicalGetterRef.current?.() ?? null
+                toggleTracking(docKeyForStore, content, canonical)
+                return
+              }
+              toggleTracking(docKeyForStore, content)
+            }}
           >
             <span className="text-xs font-medium text-[var(--text-secondary)]">修订</span>
             <span className={`flux-switch${tracking ? ' is-on' : ''}`} aria-hidden="true">
@@ -695,12 +777,16 @@ export function MarkdownEditor() {
             >
               <MdWysiwygEditor
                 fileKey={currentFile ?? 'untitled'}
-                onMarkdownCommit={setContent}
+                onMarkdownCommit={handleWysiwygCommit}
                 theme={theme}
                 contentZoom={contentZoom}
                 codeFontSize={readingPreferences.codeFontSize}
                 outlineTarget={wysiwygOutlineTarget}
                 active={!compareMode && markdownEditSurface === 'wysiwyg'}
+                onScrollToHeading={onOutlinePick}
+                onJumpSourceLine={handleJumpLineFromWysiwyg}
+                onLinkNotice={handleLinkNotice}
+                onRegisterCanonicalGetter={handleRegisterCanonicalGetter}
               />
             </div>
           )}
@@ -718,11 +804,13 @@ export function MarkdownEditor() {
                 hideFileBar
                 active={!compareMode && markdownEditSurface === 'source'}
                 onEditorViewChange={handleSourceEditorViewChange}
+                onLinkNotice={handleLinkNotice}
               />
             </div>
           )}
         </div>
       </div>
+      <FluxToast toast={linkToast} onDismiss={() => setLinkToast(null)} />
     </div>
   )
 }

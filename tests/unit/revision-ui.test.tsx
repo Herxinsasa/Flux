@@ -141,15 +141,19 @@ describe('Revision UI, Menu PDF entry & smooth font fallbacks (TC-010, TC-012, T
     expect(screen.getByText('对比 · 修订快照')).toBeTruthy()
   })
 
-  it('places Export PDF as a top-level File menu item and disables it for non-Markdown modes', () => {
+  it('places Export submenu (PDF / HTML / PNG) in the File menu and disables it for non-Markdown modes', () => {
     const { rerender } = render(<MenuBar />)
     fireEvent.click(screen.getByRole('button', { name: '文件' }))
-    const exportBtn = screen.getByRole('button', { name: '导出为 PDF…' }) as HTMLButtonElement
+    const exportBtn = screen.getByRole('button', { name: '导出' }) as HTMLButtonElement
     expect(exportBtn.disabled).toBe(false)
+    fireEvent.mouseEnter(exportBtn.parentElement!)
+    expect(screen.getByRole('button', { name: 'PDF…' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'HTML…' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '图片 (PNG)…' })).toBeTruthy()
 
     useEditorStore.setState({ mode: 'text' })
     rerender(<MenuBar />)
-    expect((screen.getByRole('button', { name: '导出为 PDF…' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: '导出' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('applies smooth font fallbacks without overwriting user font sizes', () => {

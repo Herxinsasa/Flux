@@ -9,6 +9,7 @@ vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: any[]) => any) =>
       mocks.handlers.set(channel, handler),
+    on: vi.fn(),
   },
   dialog: { showMessageBox: vi.fn() },
 }))

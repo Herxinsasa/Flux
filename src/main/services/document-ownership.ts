@@ -105,6 +105,11 @@ export class DocumentOwnership {
     )
   }
 
+  isOwnedByOther(ownerId: number, filePath: string): boolean {
+    const entry = this.entries.get(this.key(filePath))
+    return Boolean(entry && entry.ownerId !== ownerId)
+  }
+
   release(ownerId: number, filePath: string, reservationId: string): boolean {
     const key = this.key(filePath)
     const entry = this.entries.get(key)

@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef, lazy, Suspense } from 'react'
+import { useState, useCallback, useEffect, useRef, lazy, Suspense, startTransition } from 'react'
 import { ErrorBoundary } from '../ErrorBoundary'
 import { TitleBar } from './TitleBar'
 import { Sidebar } from './Sidebar'
@@ -99,13 +99,51 @@ export function AppShell() {
   const setReviewWidth = useReviewStore((s) => s.setPanelWidth)
   const reviewDragStart = useRef(reviewWidth)
 
-  useEffect(() => window.electronAPI.app.onOpenFile((filePath) => {
+  const isOpeningFileLaunch =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('openingFile') === '1'
+  const [openingInitialFile, setOpeningInitialFile] = useState(isOpeningFileLaunch)
+  const initialDocSignaledRef = useRef(false)
+  const signalInitialDocReady = useCallback(() => {
+    if (initialDocSignaledRef.current) return
+    initialDocSignaledRef.current = true
+    setOpeningInitialFile(false)
+    window.requestAnimationFrame(() => {
+      window.electronAPI?.window?.initialDocumentReady?.()
+    })
+  }, [])
+
+  useEffect(() => {
+    if (isOpeningFileLaunch) {
+      void import('../../registry/EditorRouter')
+      void import('../editor/MarkdownEditor')
+      const timer = window.setTimeout(signalInitialDocReady, 1200)
+      return () => window.clearTimeout(timer)
+    }
+    let frame2 = 0
+    const frame1 = window.requestAnimationFrame(() => {
+      frame2 = window.requestAnimationFrame(() => {
+        signalInitialDocReady()
+      })
+    })
+    return () => {
+      window.cancelAnimationFrame(frame1)
+      if (frame2) window.cancelAnimationFrame(frame2)
+    }
+  }, [isOpeningFileLaunch, signalInitialDocReady])
+
+  useEffect(() => window.electronAPI.app.onOpenFile((filePath, anchor) => {
     // 双击文档启动：无工作区时默认隐藏工作区；已有或正在初始化工作区时保留工作区并加入当前工作集。
     if (!useFileStore.getState().workspaceRoot && !pendingWorkspaceInitRef.current) {
       useLayoutStore.getState().setSidebarVisibleSession(false)
     }
-    void useFileStore.getState().openFileFromLaunch(filePath)
-  }), [])
+    if (anchor) {
+      useEditorStore.getState().setPendingNavigationAnchor(filePath, anchor)
+    }
+    void useFileStore.getState().openFileFromLaunch(filePath).finally(() => {
+      if (isOpeningFileLaunch) signalInitialDocReady()
+    })
+  }), [isOpeningFileLaunch, signalInitialDocReady])
 
   useEffect(() => {
     const win = window as Window & {
@@ -117,6 +155,8 @@ export function AppShell() {
       void import('../../registry/EditorRouter')
       void import('../chat/ChatPanel')
       void import('../settings/SettingsView')
+      void import('../skill/SkillPanel')
+      void import('../help/HelpView')
       void import('../review/ReviewPanel')
     }
     if (typeof win.requestIdleCallback === 'function') {
@@ -198,7 +238,12 @@ export function AppShell() {
       if (!useFileStore.getState().workspaceRoot && !pendingWorkspaceInitRef.current) {
         useLayoutStore.getState().setSidebarVisibleSession(false)
       }
-      void useFileStore.getState().openFile(credential.filePath, credential)
+      if (credential.anchor) {
+        useEditorStore.getState().setPendingNavigationAnchor(credential.filePath, credential.anchor)
+      }
+      void useFileStore.getState().openFile(credential.filePath, credential).finally(() => {
+        if (isOpeningFileLaunch) signalInitialDocReady()
+      })
     })
     const onQuery = window.electronAPI.window.onWorkspaceQuery(({ requestId }) => {
       void window.electronAPI.window.workspaceSnapshot(requestId, useFileStore.getState().workspaceRoot, getWorkspaceRevision())
@@ -295,15 +340,15 @@ export function AppShell() {
   )
 
   const handleNavigateToSettings = useCallback(() => {
-    setOverlay('settings')
+    startTransition(() => setOverlay('settings'))
   }, [])
 
   const handleNavigateToSkills = useCallback(() => {
-    setOverlay('skills')
+    startTransition(() => setOverlay('skills'))
   }, [])
 
   const handleNavigateToHelp = useCallback(() => {
-    setOverlay('help')
+    startTransition(() => setOverlay('help'))
   }, [])
 
   const handleOpenAbout = useCallback(() => {
@@ -311,7 +356,7 @@ export function AppShell() {
   }, [])
 
   const handleBack = useCallback(() => {
-    setOverlay('none')
+    startTransition(() => setOverlay('none'))
   }, [])
 
   const handleToggleTheme = useCallback(() => {
@@ -425,10 +470,12 @@ export function AppShell() {
             <main className="flex-1 min-w-[200px] flex flex-col min-h-0 overflow-hidden border-r border-[var(--border-subtle)]">
               <RecoveryBar sourcePath={currentFile} />
               <ErrorBoundary panelName="Editor">
-                {hasFiles ? (
+                {hasFiles && currentFile ? (
                   <Suspense fallback={null}>
                     <EditorRouter />
                   </Suspense>
+                ) : openingInitialFile ? (
+                  <div className="flex-1 min-h-0 bg-[var(--bg-viewer)]" aria-busy="true" />
                 ) : (
                   <DropZone />
                 )}

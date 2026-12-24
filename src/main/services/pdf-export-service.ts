@@ -274,8 +274,155 @@ ${html}
 export interface PdfExportDeps {
   showSaveDialog?: (win: BrowserWindow, options: Electron.SaveDialogOptions) => Promise<Electron.SaveDialogReturnValue>
   renderPdfBuffer?: (printDocHtml: string, timeoutMs: number) => Promise<Buffer>
+  renderPngBuffer?: (docHtml: string, timeoutMs: number) => Promise<Buffer>
   writeAtomic?: (targetPath: string, data: Buffer) => Promise<void>
   checkLocalFileExists?: (absPath: string) => Promise<boolean>
+}
+
+/**
+ * Build a portable standalone HTML document (no local `file://` font URLs so sharing works everywhere).
+ */
+export function buildStandaloneHtmlDocument(html: string, title: string): string {
+  const baseDoc = buildPdfPrintDocument(html, title, null, null).replace(
+    /@font-face\s*\{[^}]*\}\s*/g,
+    '',
+  )
+  const webLayoutCss = `
+    html, body {
+      background: #ffffff;
+    }
+    body {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 40px 32px 64px;
+    }
+    @media (max-width: 640px) {
+      body { padding: 24px 18px 48px; }
+    }
+  </style>`
+  return baseDoc.replace('</style>', webLayoutCss)
+}
+
+function withSubTimeout<T>(promise: Promise<T>, subTimeoutMs: number, message: string): Promise<T> {
+  let subTimer: NodeJS.Timeout | undefined
+  const guard = new Promise<never>((_, reject) => {
+    subTimer = setTimeout(() => reject(new Error(message)), subTimeoutMs)
+  })
+  return Promise.race([promise, guard]).finally(() => {
+    if (subTimer) clearTimeout(subTimer)
+  })
+}
+
+async function defaultRenderPngBuffer(docHtml: string, timeoutMs: number): Promise<Buffer> {
+  const tempHtmlPath = path.join(os.tmpdir(), `flux-png-render-${crypto.randomUUID()}.html`)
+  let renderWindow: BrowserWindow | null = null
+  let timer: NodeJS.Timeout | undefined
+  let debuggerAttached = false
+  try {
+    await fs.writeFile(tempHtmlPath, docHtml, 'utf-8')
+    renderWindow = new BrowserWindow({
+      width: 960,
+      height: 800,
+      show: false,
+      webPreferences: {
+        offscreen: true,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        javascript: false,
+        backgroundThrottling: false,
+      },
+    })
+    const win = renderWindow
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error('PNG 渲染超时，请检查文档中的图片或图表后重试'))
+      }, timeoutMs)
+    })
+
+    const paintPromise = new Promise<void>((resolve) => {
+      win.webContents.once('paint', () => resolve())
+    })
+
+    const renderPromise = (async () => {
+      await win.loadFile(tempHtmlPath)
+      // Wait for at least one offscreen paint frame (bounded at 350ms so blank/static docs never stall).
+      await Promise.race([
+        paintPromise,
+        new Promise<void>((resolve) => setTimeout(resolve, 350)),
+      ])
+
+      let contentHeight = 800
+      try {
+        win.webContents.debugger.attach('1.3')
+        debuggerAttached = true
+        const cdpShot = await withSubTimeout(
+          (async () => {
+            const metrics = (await win.webContents.debugger.sendCommand(
+              'Page.getLayoutMetrics',
+            )) as {
+              cssContentSize?: { height?: number }
+              contentSize?: { height?: number }
+            }
+            const measured =
+              metrics?.cssContentSize?.height ?? metrics?.contentSize?.height ?? 800
+            contentHeight = Math.max(100, Math.min(24000, Math.ceil(measured)))
+            return (await win.webContents.debugger.sendCommand('Page.captureScreenshot', {
+              format: 'png',
+              captureBeyondViewport: true,
+              fromSurface: true,
+              clip: {
+                x: 0,
+                y: 0,
+                width: 960,
+                height: contentHeight,
+                scale: 2,
+              },
+            })) as { data?: string }
+          })(),
+          6000,
+          'PNG CDP capture timed out',
+        )
+        if (cdpShot?.data) {
+          return Buffer.from(cdpShot.data, 'base64')
+        }
+      } catch (dbgErr) {
+        log.warn(`PNG CDP capture failed, falling back to capturePage: ${String(dbgErr)}`)
+        if (debuggerAttached && !win.isDestroyed()) {
+          try {
+            win.webContents.debugger.detach()
+          } catch {
+            /* ignore */
+          }
+          debuggerAttached = false
+        }
+      }
+
+      if (!win.isDestroyed()) {
+        const fallbackHeight = Math.max(100, Math.min(contentHeight, 12000))
+        win.setSize(960, fallbackHeight)
+        await new Promise((resolve) => setTimeout(resolve, 180))
+      }
+      const image = await win.webContents.capturePage()
+      return image.toPNG()
+    })()
+    renderPromise.catch(() => undefined)
+
+    return await Promise.race([renderPromise, timeoutPromise])
+  } finally {
+    if (timer) clearTimeout(timer)
+    if (debuggerAttached && renderWindow && !renderWindow.isDestroyed()) {
+      try {
+        renderWindow.webContents.debugger.detach()
+      } catch {
+        /* ignore */
+      }
+    }
+    if (renderWindow && !renderWindow.isDestroyed()) {
+      renderWindow.destroy()
+    }
+    await fs.unlink(tempHtmlPath).catch(() => undefined)
+  }
 }
 
 async function defaultFileExists(absPath: string): Promise<boolean> {
@@ -422,6 +569,99 @@ export async function exportMarkdownToPdf(
   const pdfBuffer = await renderPdfBuffer(printDocHtml, PDF_RENDER_TIMEOUT_MS)
   await writeAtomic(saveResult.filePath, pdfBuffer)
   log.info('PDF exported to:', saveResult.filePath)
+  return {
+    filePath: saveResult.filePath,
+    warnings: mergedWarnings.length > 0 ? mergedWarnings : undefined,
+  }
+}
+
+export async function exportMarkdownToHtml(
+  parentWindow: BrowserWindow | null,
+  request: PdfExportRequest,
+  deps: PdfExportDeps = {},
+): Promise<PdfExportResult> {
+  if (!request || typeof request.html !== 'string' || typeof request.defaultFilename !== 'string') {
+    throw new Error('无效的 HTML 导出参数')
+  }
+  const win = parentWindow ?? BrowserWindow.getFocusedWindow()
+  if (!win) {
+    throw new Error('没有可用窗口')
+  }
+
+  const showSaveDialog = deps.showSaveDialog ?? ((w, opts) => dialog.showSaveDialog(w, opts))
+  const saveResult = await showSaveDialog(win, {
+    title: '导出为 HTML',
+    defaultPath: /\.html?$/i.test(request.defaultFilename)
+      ? request.defaultFilename
+      : `${request.defaultFilename}.html`,
+    filters: [{ name: 'HTML 文档', extensions: ['html', 'htm'] }],
+  })
+
+  if (saveResult.canceled || !saveResult.filePath) {
+    return { filePath: null, cancelled: true, warnings: request.warnings }
+  }
+
+  const imageWarnings = await collectMissingLocalImageWarnings(
+    request.html,
+    deps.checkLocalFileExists,
+  )
+  const mergedWarnings = [...(request.warnings ?? []), ...imageWarnings]
+
+  const htmlDoc = buildStandaloneHtmlDocument(request.html, request.title)
+  const writeAtomic = deps.writeAtomic ?? writeBufferAtomically
+  await writeAtomic(saveResult.filePath, Buffer.from(htmlDoc, 'utf-8'))
+  log.info('HTML exported to:', saveResult.filePath)
+  return {
+    filePath: saveResult.filePath,
+    warnings: mergedWarnings.length > 0 ? mergedWarnings : undefined,
+  }
+}
+
+export async function exportMarkdownToPng(
+  parentWindow: BrowserWindow | null,
+  request: PdfExportRequest,
+  deps: PdfExportDeps = {},
+): Promise<PdfExportResult> {
+  if (!request || typeof request.html !== 'string' || typeof request.defaultFilename !== 'string') {
+    throw new Error('无效的图片导出参数')
+  }
+  const win = parentWindow ?? BrowserWindow.getFocusedWindow()
+  if (!win) {
+    throw new Error('没有可用窗口')
+  }
+
+  const showSaveDialog = deps.showSaveDialog ?? ((w, opts) => dialog.showSaveDialog(w, opts))
+  const saveResult = await showSaveDialog(win, {
+    title: '导出为图片 (PNG)',
+    defaultPath: /\.png$/i.test(request.defaultFilename)
+      ? request.defaultFilename
+      : `${request.defaultFilename}.png`,
+    filters: [{ name: 'PNG 图片', extensions: ['png'] }],
+  })
+
+  if (saveResult.canceled || !saveResult.filePath) {
+    return { filePath: null, cancelled: true, warnings: request.warnings }
+  }
+
+  const imageWarnings = await collectMissingLocalImageWarnings(
+    request.html,
+    deps.checkLocalFileExists,
+  )
+  const mergedWarnings = [...(request.warnings ?? []), ...imageWarnings]
+
+  const docHtml = buildPdfPrintDocument(request.html, request.title).replace(
+    '</style>',
+    `
+    html, body { background: #ffffff; }
+    body { max-width: 960px; margin: 0 auto; padding: 36px 40px 48px; }
+  </style>`,
+  )
+  const renderPngBuffer = deps.renderPngBuffer ?? defaultRenderPngBuffer
+  const writeAtomic = deps.writeAtomic ?? writeBufferAtomically
+
+  const pngBuffer = await renderPngBuffer(docHtml, PDF_RENDER_TIMEOUT_MS)
+  await writeAtomic(saveResult.filePath, pngBuffer)
+  log.info('PNG exported to:', saveResult.filePath)
   return {
     filePath: saveResult.filePath,
     warnings: mergedWarnings.length > 0 ? mergedWarnings : undefined,
