@@ -42,7 +42,7 @@ async function logoBuffer(maxSize) {
 async function renderCardIcon(size) {
   const isSmall = size <= 48
   const cardRatio = isSmall ? 0.96 : 0.92
-  const logoRatio = isSmall ? 0.80 : 0.76
+  const logoRatio = isSmall ? 0.68 : 0.65
   const cardSize = Math.round(size * cardRatio)
   const cardPos = (size - cardSize) / 2
   const radius = Math.round(cardSize * 0.22)
