@@ -16,7 +16,9 @@ Typora 风格即时编辑 · Word 式词级修订 · 多格式文件对比 · �
 
 ## 界面预览
 
-![Flux 主界面](resources/screenshots/app-white.png)
+<div align="center">
+  <img src="resources/screenshots/app-white.png" alt="Flux 界面预览" width="760" />
+</div>
 
 ---
 
