@@ -4,6 +4,7 @@ import { search as searchPlugin } from 'prosemirror-search'
 import { $prose } from '@milkdown/utils'
 import type { EditorView } from '@milkdown/prose/view'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { useT } from '../../utils/i18n'
 
 /** 注册 prosemirror-search 插件到 Milkdown（搜索高亮与状态由该插件维护） */
 export const wysiwygSearchPlugin = $prose(() => searchPlugin())
@@ -53,6 +54,7 @@ function scrollActiveMatchIntoView(view: EditorView): void {
  * 底层由 prosemirror-search 插件驱动（注册于 wysiwygSearchPlugin）。
  */
 export function WysiwygSearchPanel({ view, onClose }: WysiwygSearchPanelProps) {
+  const { t } = useT()
   const [searchText, setSearchText] = useState('')
   const [caseSensitive, setCaseSensitive] = useState(false)
   const [wholeWord, setWholeWord] = useState(false)
@@ -97,12 +99,12 @@ export function WysiwygSearchPanel({ view, onClose }: WysiwygSearchPanelProps) {
         const head = view.state.selection.from
         const total = ranges.length
         const current = ranges.reduce((index, range, rangeIndex) => range.from <= head ? rangeIndex + 1 : index, 0)
-        setMatchInfo(total === 0 ? '无匹配' : `${current}/${total}`)
+        setMatchInfo(total === 0 ? t('无匹配', 'No matches') : `${current}/${total}`)
       } catch {
         setMatchInfo('')
       }
     },
-    [view],
+    [view, t],
   )
 
   // 构造 SearchQuery 并 dispatch（触发高亮）
@@ -242,7 +244,7 @@ export function WysiwygSearchPanel({ view, onClose }: WysiwygSearchPanelProps) {
         <input
           ref={searchInputRef}
           type="text"
-          placeholder="搜索..."
+          placeholder={t('搜索...', 'Find...')}
           value={searchText}
           onChange={(e) => handleSearchChange(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -261,10 +263,10 @@ export function WysiwygSearchPanel({ view, onClose }: WysiwygSearchPanelProps) {
             {matchInfo}
           </span>
         )}
-        <button style={btnBase} title="上一个 (Shift+Enter)" onClick={handlePrev} onMouseEnter={onHover} onMouseLeave={offHover}>↑</button>
-        <button style={btnBase} title="下一个 (Enter)" onClick={handleNext} onMouseEnter={onHover} onMouseLeave={offHover}>↓</button>
+        <button style={btnBase} title={t('上一个 (Shift+Enter)', 'Previous (Shift+Enter)')} onClick={handlePrev} onMouseEnter={onHover} onMouseLeave={offHover}>↑</button>
+        <button style={btnBase} title={t('下一个 (Enter)', 'Next (Enter)')} onClick={handleNext} onMouseEnter={onHover} onMouseLeave={offHover}>↓</button>
         <button
-          title="关闭 (Esc)"
+          title={t('关闭 (Esc)', 'Close (Esc)')}
           onClick={handleClose}
           style={{ ...btnBase, padding: '5px 8px', color: 'var(--text-hint)', borderColor: 'transparent' }}
           onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--text-primary)'; e.currentTarget.style.borderColor = 'var(--border-subtle)' }}
@@ -275,9 +277,9 @@ export function WysiwygSearchPanel({ view, onClose }: WysiwygSearchPanelProps) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         {(
           [
-            { label: '区分大小写', key: 'caseSensitive', value: caseSensitive },
-            { label: '全词匹配', key: 'wholeWord', value: wholeWord },
-            { label: '正则表达式', key: 'regexp', value: regexp },
+            { label: t('区分大小写', 'Case Sensitive'), key: 'caseSensitive', value: caseSensitive },
+            { label: t('全词匹配', 'Whole Word'), key: 'wholeWord', value: wholeWord },
+            { label: t('正则表达式', 'Regex'), key: 'regexp', value: regexp },
           ] as const
         ).map(({ label, key, value }) => (
           <label key={key} style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer', userSelect: 'none' }}>

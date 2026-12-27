@@ -50,6 +50,7 @@ import {
 import { editorScrollRatio, editorScrollTopForRatio } from '../../utils/editorScrollPosition'
 import { CompareView } from './CompareView'
 import { useDocumentCompare } from '../../hooks/useDocumentCompare'
+import { tStatic, useT } from '../../utils/i18n'
 
 /* ── Main editor pane ────────────────────────────────────────────── */
 
@@ -64,6 +65,7 @@ export interface EditorPaneProps {
 }
 
 export function EditorPane({ hideFileBar = false, active = true, onEditorViewChange, onLinkNotice }: EditorPaneProps) {
+  const { t } = useT()
   const { extensions, handleChange: commitContent } = useEditor()
   const editorExtensions = useMemo(() => [...extensions, reviewDecorationField, revisionDecorationField], [extensions])
   const controlledContent = useEditorStore((s) => (s.mode === 'markdown' ? null : s.content))
@@ -659,7 +661,7 @@ export function EditorPane({ hideFileBar = false, active = true, onEditorViewCha
   }, [editorView, reviewDocument?.sidecar.comments, reviewPanelOpen])
 
   useEffect(() => {
-    if (!editorView || mode !== 'markdown') return
+    if (!isActiveSurface || !editorView || mode !== 'markdown') return
     if (!docRevision || !docRevision.tracking || docRevision.markupView === 'none') {
       setRevisionDecorations(editorView, {
         tracking: false,
@@ -677,7 +679,7 @@ export function EditorPane({ hideFileBar = false, active = true, onEditorViewCha
       hunks,
       activeHunkId: docRevision.activeHunkId,
     })
-  }, [contentForRevision, docRevision, editorView, mode, savedSnapshotForRevision])
+  }, [contentForRevision, docRevision, editorView, isActiveSurface, mode, savedSnapshotForRevision])
 
   useEffect(() => {
     if (!editorView || mode !== 'markdown') return
@@ -719,7 +721,10 @@ export function EditorPane({ hideFileBar = false, active = true, onEditorViewCha
     const head = update.state.selection.main.head
     const line = update.state.doc.lineAt(head)
       if (cursorLabelRef.current)
-        cursorLabelRef.current.textContent = `第 ${line.number} 行，第 ${head - line.from + 1} 列`
+        cursorLabelRef.current.textContent = tStatic(
+          `第 ${line.number} 行，第 ${head - line.from + 1} 列`,
+          `Ln ${line.number}, Col ${head - line.from + 1}`,
+        )
     const selection = update.state.selection.main
     const nextSelection = selection.empty ? null : { from: selection.from, to: selection.to }
     const previous = lastSelectionRef.current
@@ -840,14 +845,14 @@ export function EditorPane({ hideFileBar = false, active = true, onEditorViewCha
               className={`flux-segmented-btn ${!compare.compareMode ? 'is-active' : ''}`}
               onClick={() => compare.setCompareMode(false)}
             >
-              编辑
+              {t('编辑', 'Edit')}
             </button>
             <button
               type="button"
               className={`flux-segmented-btn ${compare.compareMode ? 'is-active' : ''}`}
               onClick={() => compare.setCompareMode(true)}
             >
-              对比
+              {t('对比', 'Compare')}
             </button>
           </div>
           {mode === 'json' && !compare.compareMode && (
@@ -859,9 +864,9 @@ export function EditorPane({ hideFileBar = false, active = true, onEditorViewCha
                 onClick={() => {
                   if (editorView) foldAll(editorView)
                 }}
-                title="折叠所有 JSON 节点"
+                title={t('折叠所有 JSON 节点', 'Fold all JSON nodes')}
               >
-                全部折叠
+                {t('全部折叠', 'Fold All')}
               </button>
               <button
                 type="button"
@@ -870,9 +875,9 @@ export function EditorPane({ hideFileBar = false, active = true, onEditorViewCha
                 onClick={() => {
                   if (editorView) unfoldAll(editorView)
                 }}
-                title="展开所有 JSON 节点"
+                title={t('展开所有 JSON 节点', 'Unfold all JSON nodes')}
               >
-                全部展开
+                {t('全部展开', 'Unfold All')}
               </button>
             </div>
           )}
@@ -985,7 +990,7 @@ export function EditorPane({ hideFileBar = false, active = true, onEditorViewCha
             placeholder={
               useEditorStore.getState().content
                 ? undefined
-                : '打开或拖入文件后开始编辑（Ctrl+O 打开）'
+                : t('打开或拖入文件后开始编辑（Ctrl+O 打开）', 'Open or drop a file to start editing (Ctrl+O)')
             }
           />
         </div>
@@ -1010,17 +1015,19 @@ export function EditorPane({ hideFileBar = false, active = true, onEditorViewCha
         }}
       >
         <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-          <span ref={cursorLabelRef}>第 1 行，第 1 列</span>
+          <span ref={cursorLabelRef}>{t('第 1 行，第 1 列', 'Ln 1, Col 1')}</span>
           <span style={{ color: isDirty ? 'var(--warning)' : 'var(--text-hint)' }}>
-            {isDirty ? '未保存' : '已保存'}
+            {isDirty ? t('未保存', 'Unsaved') : t('已保存', 'Saved')}
           </span>
-          <span style={{ color: 'var(--text-hint)' }}>{EDITOR_MODE_LABEL[mode]}</span>
+          <span style={{ color: 'var(--text-hint)' }}>
+            {mode === 'text' ? t('文本', 'Text') : mode === 'log' ? t('日志', 'Log') : EDITOR_MODE_LABEL[mode]}
+          </span>
         </div>
         <span
           style={{ color: 'var(--text-hint)', fontSize: '11px' }}
-          title="Ctrl+Plus 放大，Ctrl+Minus 缩小，Ctrl+0 重置"
+          title={t('Ctrl+Plus 放大，Ctrl+Minus 缩小，Ctrl+0 重置', 'Ctrl+Plus zoom in, Ctrl+Minus zoom out, Ctrl+0 reset')}
         >
-          字体 {mode === 'markdown' ? Math.max(8, readingPreferences.bodyFontSize - 1) : fontSize}px
+          {t('字体', 'Font')} {mode === 'markdown' ? Math.max(8, readingPreferences.bodyFontSize - 1) : fontSize}px
         </span>
       </div>
 

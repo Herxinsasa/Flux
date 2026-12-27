@@ -3,6 +3,7 @@ import { useEditorStore, inferMode, normalizeDocumentPath } from './editorStore'
 import { useChatStore } from './chatStore'
 import { useLayoutStore } from './layoutStore'
 import { useRevisionStore } from './revisionStore'
+import { useReviewStore } from './reviewStore'
 import { useSessionContextStore } from './sessionContextStore'
 import type {
   LogIndexTaskEvent,
@@ -39,8 +40,8 @@ const _openFileInFlightByPath = new Map<string, number>()
 const _openFileSettledByPath = new Map<string, Promise<void>>()
 let _workspaceSelectionVersion = 0
 const _externalReloadChecks = new Set<string>()
-const MAX_INACTIVE_DOCUMENT_CACHE = 8
-const MAX_INACTIVE_DOCUMENT_CACHE_BYTES = 64 * 1024 * 1024
+const MAX_INACTIVE_DOCUMENT_CACHE = 5
+const MAX_INACTIVE_DOCUMENT_CACHE_BYTES = 24 * 1024 * 1024
 
 function estimateDocumentSessionBytes(draft: string, snapshotContent?: string): number {
   const draftBytes = draft.length * 2
@@ -70,7 +71,8 @@ function pruneInactiveDocumentCache(activeFilePath: string): void {
   for (const session of candidates) {
     if (cachedCount <= MAX_INACTIVE_DOCUMENT_CACHE && cachedBytes <= MAX_INACTIVE_DOCUMENT_CACHE_BYTES) break
     useEditorStore.getState().removeDocument(session.filePath)
-    useRevisionStore.getState().clearDocument(session.filePath)
+    useRevisionStore.getState().clearDocument(session.filePath, { keepPersisted: true })
+    useReviewStore.getState().clearDocument(session.filePath)
     cachedCount--
     cachedBytes -= session.bytes
   }
@@ -513,6 +515,7 @@ export const useFileStore = create<FileState>((set, get) => ({
       set({ files: newFiles, currentFile: newCurrent, mru: newMru })
       useEditorStore.getState().removeDocument(path)
       useRevisionStore.getState().clearDocument(path)
+      useReviewStore.getState().clearDocument(path)
       const credential = _documentCredentials.get(key)
       if (credential) {
         _documentCredentials.delete(key)
@@ -633,6 +636,7 @@ export const useFileStore = create<FileState>((set, get) => ({
       chatStore.setAgentStatus('idle')
       useSessionContextStore.getState().resetConversationContext()
 
+      const windowPaths = get().files.map((f) => f.path)
       set({ files: [], currentFile: null, mru: [], isLoading: false })
       for (const credential of _documentCredentials.values()) void window.electronAPI.document.release(credential)
       _documentCredentials.clear()
@@ -647,7 +651,10 @@ export const useFileStore = create<FileState>((set, get) => ({
       })
       useEditorStore.getState().clearLogIndexedView()
       useEditorStore.getState().clearDocuments()
+      useRevisionStore.getState().clearDocuments(windowPaths)
       useRevisionStore.getState().resetAll()
+      useReviewStore.getState().clearDocuments(windowPaths)
+      useReviewStore.getState().resetAll()
       useEditorStore.getState().bumpEditorHydration()
     })()
   },

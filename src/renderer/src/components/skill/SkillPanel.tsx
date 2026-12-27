@@ -2,12 +2,14 @@ import { useState, useEffect, useCallback } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import type { Skill, SkillMeta } from '../../../../shared/types'
 import { MdPreview } from '../editor/MdPreview'
+import { useT } from '../../utils/i18n'
 
 interface SkillPanelProps {
   onBack: () => void
 }
 
 export function SkillPanel({ onBack }: SkillPanelProps) {
+  const { t } = useT()
   const [skills, setSkills] = useState<SkillMeta[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -132,17 +134,17 @@ export function SkillPanel({ onBack }: SkillPanelProps) {
       <header className="flux-settings-header">
         <button type="button" onClick={onBack} className="flux-settings-back-btn">
           <ArrowLeft size={15} aria-hidden="true" />
-          <span>返回</span>
+          <span>{t('返回', 'Back')}</span>
         </button>
         <h1 className="flux-settings-title" style={{ flex: 1, minWidth: 0 }}>
-          Skill 技能管理
+          {t('Skill 技能管理', 'Skills')}
         </h1>
         <div className="flex items-center gap-2 shrink-0">
           <button type="button" onClick={handleImport} disabled={importing} className="btn-accent">
-            {importing ? '导入中' : '+ 导入文件'}
+            {importing ? t('导入中', 'Importing...') : t('+ 导入文件', '+ Import File')}
           </button>
           <button type="button" onClick={handleImportFolder} disabled={importing} className="flux-btn-secondary">
-            导入目录
+            {t('导入目录', 'Import Folder')}
           </button>
         </div>
       </header>
@@ -188,7 +190,7 @@ export function SkillPanel({ onBack }: SkillPanelProps) {
                 color: 'var(--text-hint)',
               }}
             >
-              加载中...
+              {t('加载中...', 'Loading...')}
             </div>
           ) : skills.length === 0 ? (
             <div
@@ -199,7 +201,7 @@ export function SkillPanel({ onBack }: SkillPanelProps) {
                 color: 'var(--text-hint)',
               }}
             >
-              暂无 Skill — 点击「导入 Skill」添加
+              {t('暂无 Skill — 点击「导入 Skill」添加', 'No skills yet — click Import File to add one')}
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -336,7 +338,7 @@ export function SkillPanel({ onBack }: SkillPanelProps) {
                               border: '1px solid color-mix(in srgb, var(--accent) 40%, transparent)',
                             }}
                           >
-                            内置
+                            {t('内置', 'Builtin')}
                           </span>
                         )}
                         {isInvalid && (
@@ -348,7 +350,7 @@ export function SkillPanel({ onBack }: SkillPanelProps) {
                               border: '1px solid color-mix(in srgb, var(--error) 38%, transparent)',
                             }}
                           >
-                            已失效
+                            {t('已失效', 'Invalid')}
                           </span>
                         )}
                         {!skill.enabled && (
@@ -360,7 +362,7 @@ export function SkillPanel({ onBack }: SkillPanelProps) {
                               border: '1px solid var(--border-visible)',
                             }}
                           >
-                            已禁用
+                            {t('已禁用', 'Disabled')}
                           </span>
                         )}
                       </div>
@@ -406,7 +408,7 @@ export function SkillPanel({ onBack }: SkillPanelProps) {
                   flexShrink: 0,
                 }}
               >
-                {selectedMeta.description || '暂无描述'}
+                {selectedMeta.description || t('暂无描述', 'No description')}
               </p>
 
               {selectedMeta.keywords && selectedMeta.keywords.length > 0 && (
@@ -433,7 +435,7 @@ export function SkillPanel({ onBack }: SkillPanelProps) {
                     flexShrink: 0,
                   }}
                 >
-                  资源目录（绝对路径）：{selectedMeta.contentRoot}
+                  {t('资源目录（绝对路径）：', 'Resource Directory: ')}{selectedMeta.contentRoot}
                 </div>
               )}
 
@@ -450,7 +452,7 @@ export function SkillPanel({ onBack }: SkillPanelProps) {
                     flexShrink: 0,
                   }}
                 >
-                  Skill 状态：已失效（{selectedMeta.invalidReason ?? '资源缺失'}）
+                  {t('Skill 状态：已失效（', 'Status: Invalid (')}{selectedMeta.invalidReason ?? t('资源缺失', 'Missing resources')}{t('）', ')')}
                 </div>
               )}
 
@@ -465,7 +467,7 @@ export function SkillPanel({ onBack }: SkillPanelProps) {
                     flexShrink: 0,
                   }}
                 >
-                  Skill 内容（预览）
+                  {t('Skill 内容（预览）', 'Skill Content (Preview)')}
                 </span>
                 <div className="skill-markdown-preview">
                   <MdPreview content={selectedSkill.content} />
@@ -483,7 +485,7 @@ export function SkillPanel({ onBack }: SkillPanelProps) {
                 color: 'var(--text-tertiary)',
               }}
             >
-              {skills.length === 0 ? '点击「导入 Skill」添加' : '从左侧列表选择一个 Skill'}
+              {skills.length === 0 ? t('点击「导入 Skill」添加', 'Click Import File to add a skill') : t('从左侧列表选择一个 Skill', 'Select a skill from the left list')}
             </div>
           )}
         </div>

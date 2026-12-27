@@ -1,7 +1,14 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { afterEach, describe, it, expect, beforeEach } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import '../../src/renderer/src/registry/builtinModes'
 import { useEditorStore } from '../../src/renderer/src/stores/editorStore'
+import { useRevisionStore, deletePersistedRevision } from '../../src/renderer/src/stores/revisionStore'
+import { applyAcceptHunk, buildDiffHunks } from '../../src/shared/revision-diff'
+import { MdOutlinePanel } from '../../src/renderer/src/components/editor/MdOutlinePanel'
+
+afterEach(() => {
+  cleanup()
+})
 import { getLanguageExtensionsForPath } from '../../src/renderer/src/editor/codemirror/languageFromPath'
 import { parseLogLine, splitLogLineSegments } from '../../src/renderer/src/hooks/useLogParser'
 import { LogLine } from '../../src/renderer/src/components/editor/LogLine'
@@ -115,5 +122,158 @@ describe('Workspace compare button filtering & filename-only tooltips', () => {
     // File tooltips show filename only, not full path
     const yamlBtn = screen.getByText('config.yaml').closest('button')
     expect(yamlBtn?.getAttribute('title')).toBe('config.yaml')
+  })
+})
+
+describe('Outline tree folding & search filtering', () => {
+  const sampleMd = [
+    '# 第一章 概览',
+    '## 1.1 背景',
+    '### 1.1.1 细节',
+    '## 1.2 目标',
+    '# 第二章 实现',
+    '## 2.1 持久化',
+  ].join('\n\n')
+
+  it('folds and unfolds child headings and supports collapse-all toggle', () => {
+    render(<MdOutlinePanel content={sampleMd} onPick={() => {}} />)
+    expect(screen.getByText('1.1 背景')).toBeTruthy()
+    expect(screen.getByText('1.1.1 细节')).toBeTruthy()
+
+    // Collapse 第一章 概览 -> hides 1.1, 1.1.1, 1.2
+    fireEvent.click(screen.getByLabelText('折叠 第一章 概览'))
+    expect(screen.queryByText('1.1 背景')).toBeNull()
+    expect(screen.queryByText('1.1.1 细节')).toBeNull()
+    expect(screen.getByText('第二章 实现')).toBeTruthy()
+
+    // Expand again
+    fireEvent.click(screen.getByLabelText('展开 第一章 概览'))
+    expect(screen.getByText('1.1 背景')).toBeTruthy()
+
+    // Collapse all & expand all
+    fireEvent.click(screen.getByLabelText('全部折叠大纲'))
+    expect(screen.queryByText('2.1 持久化')).toBeNull()
+    fireEvent.click(screen.getByLabelText('全部展开大纲'))
+    expect(screen.getByText('2.1 持久化')).toBeTruthy()
+  })
+
+  it('filters headings by search query while preserving ancestor hierarchy', () => {
+    render(<MdOutlinePanel content={sampleMd} onPick={() => {}} />)
+    const input = screen.getByLabelText('搜索大纲')
+    fireEvent.change(input, { target: { value: '持久化' } })
+
+    expect(screen.getByText('第二章 实现')).toBeTruthy()
+    expect(screen.getByText('2.1 持久化')).toBeTruthy()
+    expect(screen.queryByText('1.1 背景')).toBeNull()
+
+    fireEvent.change(input, { target: { value: '不存在的标题' } })
+    expect(screen.getByText('未找到匹配标题')).toBeTruthy()
+  })
+})
+
+describe('Revision persistence across restart', () => {
+  const docPath = 'F:/repo/revision-persist.md'
+
+  beforeEach(() => {
+    useRevisionStore.getState().resetAll()
+    deletePersistedRevision(docPath)
+  })
+
+  it('restores pending unaccepted revisions after restart and clears them once accepted', () => {
+    useRevisionStore.getState().setTracking(docPath, true, 'Hello world')
+    useRevisionStore.getState().syncPersistedRevision(docPath, 'Hello Flux')
+
+    // Simulate app restart (in-memory store wiped)
+    useRevisionStore.getState().resetAll()
+    expect(useRevisionStore.getState().getDocument(docPath).tracking).toBe(false)
+
+    // Reopen file with saved modified content -> restores tracking & snapshot
+    useRevisionStore.getState().hydrateDocument(docPath, 'Hello Flux')
+    const restored = useRevisionStore.getState().getDocument(docPath)
+    expect(restored.tracking).toBe(true)
+    expect(restored.snapshotContent).toBe('Hello world')
+
+    // Accept all -> clears persisted state so next restart has no revisions
+    useRevisionStore.getState().acceptAll(docPath, 'Hello Flux')
+    useRevisionStore.getState().resetAll()
+    useRevisionStore.getState().hydrateDocument(docPath, 'Hello Flux')
+    expect(useRevisionStore.getState().getDocument(docPath).tracking).toBe(false)
+  })
+
+  it('clears persisted revision on clearDocument so external reload never resurrects old diffs (C1)', () => {
+    useRevisionStore.getState().setTracking(docPath, true, 'Old base')
+    useRevisionStore.getState().syncPersistedRevision(docPath, 'Old edited', 'Old base')
+
+    // Simulate external file reload clearing revision state
+    useRevisionStore.getState().clearDocument(docPath)
+    useRevisionStore.getState().hydrateDocument(docPath, 'Externally updated content', 'Externally updated content')
+    expect(useRevisionStore.getState().getDocument(docPath).tracking).toBe(false)
+  })
+
+  it('restores empty-file snapshot and saved-baseline revisions across restart (C2)', () => {
+    // Empty file initial snapshot ('')
+    useRevisionStore.getState().setTracking(docPath, true, '')
+    useRevisionStore.getState().syncPersistedRevision(docPath, 'New text', '')
+    useRevisionStore.getState().resetAll()
+    useRevisionStore.getState().hydrateDocument(docPath, 'New text', 'New text')
+    expect(useRevisionStore.getState().getDocument(docPath).tracking).toBe(true)
+    expect(useRevisionStore.getState().getDocument(docPath).snapshotContent).toBe('')
+
+    // Saved baseline with override
+    useRevisionStore.getState().clearDocument(docPath)
+    useRevisionStore.getState().setTracking(docPath, true, 'Base A')
+    useRevisionStore.getState().setBaselineSource(docPath, 'saved')
+    useRevisionStore.getState().syncPersistedRevision(docPath, 'Edited B', 'Base A')
+    useRevisionStore.getState().resetAll()
+    useRevisionStore.getState().hydrateDocument(docPath, 'Edited B', 'Edited B')
+    expect(useRevisionStore.getState().getDocument(docPath).tracking).toBe(true)
+  })
+
+  it('preserves CRLF in applyAcceptHunk and clears persistence once all CRLF hunks are accepted (C3)', () => {
+    const base = 'line1\r\nline2\r\n'
+    const cur = 'line1\r\nline2-edited\r\n'
+    const hunks = buildDiffHunks(base, cur)
+    expect(hunks).toHaveLength(1)
+    const accepted = applyAcceptHunk(base, hunks[0])
+    expect(accepted).toBe(cur)
+
+    useRevisionStore.getState().setTracking(docPath, true, base)
+    useRevisionStore.getState().syncPersistedRevision(docPath, cur, base)
+    useRevisionStore.getState().acceptHunk(docPath, hunks[0], base)
+    useRevisionStore.getState().syncPersistedRevision(docPath, cur, base)
+
+    useRevisionStore.getState().resetAll()
+    useRevisionStore.getState().hydrateDocument(docPath, cur, cur)
+    expect(useRevisionStore.getState().getDocument(docPath).tracking).toBe(false)
+  })
+})
+
+describe('App language switching (zh-CN / en)', () => {
+  it('switches UI text cleanly between Chinese default and English', async () => {
+    const { useSettingsStore } = await import('../../src/renderer/src/stores/settingsStore')
+    const { TitleBar } = await import('../../src/renderer/src/components/layout/TitleBar')
+    const { StatusBar } = await import('../../src/renderer/src/components/layout/StatusBar')
+
+    useSettingsStore.getState().setLanguage('zh-CN')
+    const { rerender } = render(
+      <>
+        <TitleBar chatVisible />
+        <StatusBar />
+      </>,
+    )
+    expect(screen.getByTitle('隐藏 AI 面板')).toBeTruthy()
+    expect(screen.getByText('未打开文件')).toBeTruthy()
+
+    useSettingsStore.getState().setLanguage('en')
+    rerender(
+      <>
+        <TitleBar chatVisible />
+        <StatusBar />
+      </>,
+    )
+    expect(screen.getByTitle('Hide AI panel')).toBeTruthy()
+    expect(screen.getByText('No file open')).toBeTruthy()
+
+    useSettingsStore.getState().setLanguage('zh-CN')
   })
 })

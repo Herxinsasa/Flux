@@ -1,4 +1,5 @@
 import fluxLogo from '../../assets/flux-logo-ui.png'
+import { useT } from '../../utils/i18n'
 
 interface AboutDialogProps {
   open: boolean
@@ -9,12 +10,13 @@ interface AboutDialogProps {
 const WEBSITE_URL = 'https://github.com/Herxinsasa/Flux'
 
 export function AboutDialog({ open, version, onClose }: AboutDialogProps) {
+  const { t } = useT()
   const darkMode = document.documentElement.classList.contains('theme-dark')
 
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/40" role="dialog" aria-modal="true" aria-label="关于 Flux">
+    <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/40" role="dialog" aria-modal="true" aria-label={t('关于 Flux', 'About Flux')}>
       <div className="w-[500px] max-w-[92vw] rounded-[var(--radius-md)] border border-[var(--border-visible)] bg-[var(--bg-card)] p-5 shadow-2xl">
         <div className="flex min-h-[168px] flex-col items-center justify-center text-center">
           <div className="flex w-full items-center justify-center gap-4">
@@ -43,7 +45,7 @@ export function AboutDialog({ open, version, onClose }: AboutDialogProps) {
             </a>
           </p>
 
-          <p className="mt-2 text-sm text-[var(--text-hint)]">喜欢就点个star吧~</p>
+          <p className="mt-2 text-sm text-[var(--text-hint)]">{t('喜欢就点个star吧~', 'Star the repo if you like Flux~')}</p>
         </div>
 
         <div className="mt-4 flex w-full justify-end">
@@ -53,7 +55,7 @@ export function AboutDialog({ open, version, onClose }: AboutDialogProps) {
             className="cursor-pointer rounded-[var(--radius-sm)] border border-[var(--border-subtle)] px-4 py-2 text-base text-[var(--text-primary)]"
             style={darkMode ? { backgroundColor: '#2563eb', color: '#ffffff', borderColor: '#2563eb' } : undefined}
           >
-            关闭
+            {t('关闭', 'Close')}
           </button>
         </div>
       </div>

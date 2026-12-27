@@ -15,6 +15,7 @@ import {
   trustedProviderModelOptions,
 } from '../../config/providerModels'
 import { SettingsToast, type SettingsToastState } from './SettingsToast'
+import { tr } from '../../utils/i18n'
 import { ArrowLeft, Check, ChevronDown, ChevronRight, Eye, EyeOff, RefreshCw } from 'lucide-react'
 
 interface SettingsViewProps {
@@ -81,6 +82,8 @@ function defaultBaseUrlForType(type: Provider['type'], presetBaseUrl?: string): 
 }
 
 export function SettingsView({ onBack }: SettingsViewProps) {
+  const language = useSettingsStore((s) => s.language)
+  const setLanguage = useSettingsStore((s) => s.setLanguage)
   const providers = useSettingsStore((s) => s.providers)
   const setProviders = useSettingsStore((s) => s.setProviders)
   const setActiveProvider = useSettingsStore((s) => s.setActiveProvider)
@@ -361,23 +364,23 @@ export function SettingsView({ onBack }: SettingsViewProps) {
         <header className="flux-settings-header">
           <button type="button" onClick={onBack} className="flux-settings-back-btn">
             <ArrowLeft size={15} aria-hidden="true" />
-            <span>返回</span>
+            <span>{tr(language, '返回', 'Back')}</span>
           </button>
-          <h1 className="flux-settings-title">设置</h1>
+          <h1 className="flux-settings-title">{tr(language, '设置', 'Settings')}</h1>
         </header>
 
         <div className="flux-scroll flux-settings-surface">
           <div className="flux-settings-container">
             <div>
               <div className="flux-settings-section-header">
-                <span>AI 服务配置</span>
+                <span>{tr(language, 'AI 服务配置', 'AI Service Configuration')}</span>
               </div>
 
               <div className="flux-settings-card">
                 {/* Row 1: Provider + Protocol side by side */}
                 <div className="flux-settings-grid-2">
                   <div className="flux-settings-field">
-                    <span className="flux-settings-label">供应商</span>
+                    <span className="flux-settings-label">{tr(language, '供应商', 'Provider')}</span>
                     <div className="flux-settings-select-wrap">
                       <button
                         type="button"
@@ -424,7 +427,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
                   </div>
 
                   <div className="flux-settings-field">
-                    <span className="flux-settings-label">协议类型</span>
+                    <span className="flux-settings-label">{tr(language, '协议类型', 'Protocol')}</span>
                     <div className="flux-settings-select-wrap">
                       <button
                         type="button"
@@ -488,7 +491,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
                         invalidateRemoteModels()
                         setDirty(true)
                       }}
-                      placeholder="粘贴或输入 API Key（已保存的密钥可在此覆盖）"
+                      placeholder={tr(language, '粘贴或输入 API Key（已保存的密钥可在此覆盖）', 'Paste or enter API Key (overrides saved key)')}
                       autoComplete="off"
                       spellCheck={false}
                       className="flux-settings-input flux-settings-input--mono"
@@ -496,7 +499,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
                     <button
                       type="button"
                       onClick={() => setShowKey((v) => !v)}
-                      title={showKey ? '隐藏密钥' : '显示密钥'}
+                      title={showKey ? tr(language, '隐藏密钥', 'Hide key') : tr(language, '显示密钥', 'Show key')}
                       className="flux-settings-icon-btn"
                     >
                       {showKey ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
@@ -506,7 +509,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
 
                 {/* Row 3: Base URL */}
                 <div className="flux-settings-field">
-                  <span className="flux-settings-label">请求地址</span>
+                  <span className="flux-settings-label">{tr(language, '请求地址', 'Base URL')}</span>
                   <div className="flux-settings-control">
                     <input
                       value={baseUrl}
@@ -525,11 +528,11 @@ export function SettingsView({ onBack }: SettingsViewProps) {
                 {/* Row 4: Model combobox */}
                 <div className="flux-settings-field">
                   <div className="flux-settings-label-row">
-                    <span className="flux-settings-label">默认模型</span>
+                    <span className="flux-settings-label">{tr(language, '默认模型', 'Default Model')}</span>
                     <button
                       type="button"
                       className="flux-settings-icon-btn"
-                      title="获取模型列表"
+                      title={tr(language, '获取模型列表', 'Fetch model list')}
                       disabled={refreshingModels}
                       onClick={() => void refreshModels()}
                     >
@@ -606,14 +609,14 @@ export function SettingsView({ onBack }: SettingsViewProps) {
                     disabled={isTesting}
                     className="flux-settings-btn flux-settings-btn--secondary"
                   >
-                    {isTesting ? '测试中...' : '测试连接'}
+                    {isTesting ? tr(language, '测试中...', 'Testing...') : tr(language, '测试连接', 'Test Connection')}
                   </button>
                   <button
                     type="button"
                     onClick={handleSave}
                     className="flux-settings-btn flux-settings-btn--primary"
                   >
-                    保存配置
+                    {tr(language, '保存配置', 'Save')}
                   </button>
                 </div>
               </div>
@@ -627,7 +630,7 @@ export function SettingsView({ onBack }: SettingsViewProps) {
                 aria-expanded={advancedOpen}
                 onClick={() => setAdvancedOpen((value) => !value)}
               >
-                <span>高级设置</span>
+                <span>{tr(language, '高级设置', 'Advanced Settings')}</span>
                 {advancedOpen ? (
                   <ChevronDown size={15} className="text-[var(--text-tertiary)]" aria-hidden="true" />
                 ) : (
@@ -638,28 +641,52 @@ export function SettingsView({ onBack }: SettingsViewProps) {
                 <div className="flux-settings-advanced-body">
                   <div className="flux-settings-advanced-row">
                     <div>
-                      <div className="flux-settings-advanced-row-title">清空当前对话</div>
-                      <div className="flux-settings-advanced-row-desc">重置本次 AI 会话上下文与压缩摘要</div>
+                      <div className="flux-settings-advanced-row-title">{tr(language, '界面语言', 'Language')}</div>
+                      <div className="flux-settings-advanced-row-desc">{tr(language, '默认中文；切换后立即生效', 'Defaults to Chinese; takes effect immediately')}</div>
+                    </div>
+                    <div className="flux-segmented-pill" role="group" aria-label={tr(language, '界面语言', 'Language')}>
+                      <button
+                        type="button"
+                        aria-pressed={language === 'zh-CN'}
+                        className={`flux-segmented-btn ${language === 'zh-CN' ? 'is-active' : ''}`}
+                        onClick={() => setLanguage('zh-CN')}
+                      >
+                        中文
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={language === 'en'}
+                        className={`flux-segmented-btn ${language === 'en' ? 'is-active' : ''}`}
+                        onClick={() => setLanguage('en')}
+                      >
+                        English
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flux-settings-advanced-row">
+                    <div>
+                      <div className="flux-settings-advanced-row-title">{tr(language, '清空当前对话', 'Clear Current Conversation')}</div>
+                      <div className="flux-settings-advanced-row-desc">{tr(language, '重置本次 AI 会话上下文与压缩摘要', 'Reset current AI conversation context and summary')}</div>
                     </div>
                     <button
                       type="button"
                       onClick={clearCurrentConversation}
                       className="flux-settings-btn flux-settings-btn--small"
                     >
-                      清空当前对话
+                      {tr(language, '清空当前对话', 'Clear')}
                     </button>
                   </div>
                   <div className="flux-settings-advanced-row">
                     <div>
-                      <div className="flux-settings-advanced-row-title">系统默认应用</div>
-                      <div className="flux-settings-advanced-row-desc">将 Flux 设为 Markdown / 文本 / 日志默认打开方式</div>
+                      <div className="flux-settings-advanced-row-title">{tr(language, '系统默认应用', 'Default App')}</div>
+                      <div className="flux-settings-advanced-row-desc">{tr(language, '将 Flux 设为 Markdown / 文本 / 日志默认打开方式', 'Set Flux as default handler for Markdown / Text / Log files')}</div>
                     </div>
                     <button
                       type="button"
                       className="flux-settings-btn flux-settings-btn--small"
                       onClick={() => void window.electronAPI.shell.openExternal('ms-settings:defaultapps')}
                     >
-                      设为默认应用
+                      {tr(language, '设为默认应用', 'Set Default')}
                     </button>
                   </div>
                 </div>

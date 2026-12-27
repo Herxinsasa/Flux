@@ -4,6 +4,7 @@ import {
   applyAcceptHunk,
   applyRevertHunk,
   buildDiffHunks,
+  normalizeLineEndings,
   type DiffHunk,
 } from '../../../shared/revision-diff'
 
@@ -87,6 +88,129 @@ export const REVISION_MARKUP_LABEL: Record<RevisionMarkupView, string> = {
   none: '无标记',
 }
 
+const PERSISTED_REVISIONS_KEY = 'flux.revision.persisted.v1'
+const MAX_PERSISTED_DOCS = 20
+const MAX_PERSISTED_CONTENT_CHARS = 500_000
+const MAX_PERSISTED_TOTAL_CHARS = 1_800_000
+
+interface PersistedRevisionEntry {
+  tracking: boolean
+  markupView: RevisionMarkupView
+  baselineSource: RevisionBaselineSource
+  snapshotContent: string | null
+  baselineOverrides: Partial<Record<RevisionBaselineSource, string>>
+  updatedAt: number
+}
+
+function readPersistedRevisions(): Record<string, PersistedRevisionEntry> {
+  if (typeof window === 'undefined' || !window.localStorage) return {}
+  try {
+    const raw = window.localStorage.getItem(PERSISTED_REVISIONS_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object') return {}
+    return parsed as Record<string, PersistedRevisionEntry>
+  } catch {
+    return {}
+  }
+}
+
+function estimateEntryChars(entry: PersistedRevisionEntry): number {
+  let total = (entry.snapshotContent?.length ?? 0) + 128
+  for (const v of Object.values(entry.baselineOverrides ?? {})) {
+    if (typeof v === 'string') total += v.length
+  }
+  return total
+}
+
+function writePersistedRevisions(entries: Record<string, PersistedRevisionEntry>): void {
+  if (typeof window === 'undefined' || !window.localStorage) return
+  const sortedKeys = Object.keys(entries).sort(
+    (a, b) => (entries[b]?.updatedAt ?? 0) - (entries[a]?.updatedAt ?? 0),
+  )
+  const kept: string[] = []
+  let totalChars = 0
+  for (const k of sortedKeys.slice(0, MAX_PERSISTED_DOCS)) {
+    const size = estimateEntryChars(entries[k])
+    if (kept.length > 0 && totalChars + size > MAX_PERSISTED_TOTAL_CHARS) continue
+    kept.push(k)
+    totalChars += size
+  }
+
+  while (kept.length > 0) {
+    const payload: Record<string, PersistedRevisionEntry> = {}
+    for (const k of kept) payload[k] = entries[k]
+    try {
+      window.localStorage.setItem(PERSISTED_REVISIONS_KEY, JSON.stringify(payload))
+      return
+    } catch {
+      // Evict oldest entry and retry on QuotaExceededError
+      kept.pop()
+    }
+  }
+  try {
+    window.localStorage.removeItem(PERSISTED_REVISIONS_KEY)
+  } catch {
+    // Ignore storage removal errors
+  }
+}
+
+export function deletePersistedRevision(filePath: string): void {
+  const key = normalizeDocumentPath(filePath)
+  const entries = readPersistedRevisions()
+  if (!(key in entries)) return
+  delete entries[key]
+  writePersistedRevisions(entries)
+}
+
+function persistRevisionIfPending(
+  filePath: string,
+  doc: DocumentRevisionState,
+  currentContent: string,
+  savedSnapshotContent: string | null,
+): void {
+  const key = normalizeDocumentPath(filePath)
+  if (!filePath || filePath === '__untitled__') return
+  const effectiveBaseline = resolveEffectiveRevisionBaseline(doc, savedSnapshotContent)
+  const hasPendingDiff =
+    doc.tracking &&
+    effectiveBaseline !== null &&
+    normalizeLineEndings(effectiveBaseline) !== normalizeLineEndings(currentContent) &&
+    effectiveBaseline.length <= MAX_PERSISTED_CONTENT_CHARS
+
+  const entries = readPersistedRevisions()
+  if (!hasPendingDiff) {
+    if (key in entries) {
+      delete entries[key]
+      writePersistedRevisions(entries)
+    }
+    return
+  }
+
+  // Materialize effective baseline cleanly so snapshot, saved, and git (including partial accepts)
+  // restore deterministically after restart without losing accepted hunks.
+  const persistedSource: RevisionBaselineSource =
+    doc.baselineSource === 'git' ? 'snapshot' : doc.baselineSource
+  const persistedOverrides: Partial<Record<RevisionBaselineSource, string>> = {}
+  if (persistedSource === 'snapshot') {
+    if (doc.baselineSource === 'git' || doc.baselineOverrides.snapshot !== undefined) {
+      persistedOverrides.snapshot = effectiveBaseline
+    }
+  } else if (persistedSource === 'saved') {
+    persistedOverrides.saved = effectiveBaseline
+  }
+
+  entries[key] = {
+    tracking: true,
+    markupView: doc.markupView,
+    baselineSource: persistedSource,
+    snapshotContent: persistedSource === 'snapshot' ? effectiveBaseline : doc.snapshotContent,
+    baselineOverrides: persistedOverrides,
+    updatedAt: Date.now(),
+  }
+  writePersistedRevisions(entries)
+}
+
 function getOrCreate(docs: Record<string, DocumentRevisionState>, key: string): DocumentRevisionState {
   return docs[key] ?? createInitialDocState()
 }
@@ -153,7 +277,10 @@ interface RevisionStoreState {
    * matches the active revision baseline, the hunk naturally disappears from diff.
    */
   revertFromCompare: (filePath: string, hunk: DiffHunk, currentContent: string) => string
-  clearDocument: (filePath: string) => void
+  hydrateDocument: (filePath: string, currentContent: string, savedSnapshotContent?: string | null) => void
+  syncPersistedRevision: (filePath: string, currentContent: string, savedSnapshotContent?: string | null) => void
+  clearDocument: (filePath: string, options?: { keepPersisted?: boolean }) => void
+  clearDocuments: (filePaths: string[]) => void
   resetAll: () => void
 }
 
@@ -393,6 +520,7 @@ export const useRevisionStore = create<RevisionStoreState>((set, get) => ({
         },
       }
     })
+    deletePersistedRevision(filePath)
   },
 
   rejectHunk: (filePath, hunk, currentContent, savedSnapshotContent) => {
@@ -413,6 +541,7 @@ export const useRevisionStore = create<RevisionStoreState>((set, get) => ({
     const baseline = resolveEffectiveRevisionBaseline(doc, savedSnapshotContent)
     if (baseline === null) return null
     get().setActiveHunkId(filePath, null)
+    deletePersistedRevision(filePath)
     return baseline
   },
 
@@ -475,13 +604,81 @@ export const useRevisionStore = create<RevisionStoreState>((set, get) => ({
     return applyRevertHunk(currentContent, hunk)
   },
 
-  clearDocument: (filePath) => {
+  hydrateDocument: (filePath, currentContent, savedSnapshotContent = currentContent) => {
+    if (!filePath || filePath === '__untitled__') return
     const key = normalizeDocumentPath(filePath)
+    const existing = get().documents[key]
+    if (existing && (existing.tracking || existing.snapshotContent !== null)) return
+    const entries = readPersistedRevisions()
+    const entry = entries[key]
+    if (!entry || !entry.tracking) return
+    const hasSnapshot = typeof entry.snapshotContent === 'string'
+    const hasOverrides =
+      entry.baselineOverrides && Object.keys(entry.baselineOverrides).length > 0
+    if (!hasSnapshot && !hasOverrides) return
+    const candidate: DocumentRevisionState = {
+      ...createInitialDocState(),
+      tracking: true,
+      markupView: entry.markupView ?? 'all',
+      baselineSource: entry.baselineSource ?? 'snapshot',
+      snapshotContent: hasSnapshot ? entry.snapshotContent : null,
+      baselineOverrides: entry.baselineOverrides ?? {},
+    }
+    const baseline = resolveEffectiveRevisionBaseline(candidate, savedSnapshotContent)
+    if (
+      baseline === null ||
+      normalizeLineEndings(baseline) === normalizeLineEndings(currentContent)
+    ) {
+      deletePersistedRevision(filePath)
+      return
+    }
+    set((state) => ({
+      documents: {
+        ...state.documents,
+        [key]: candidate,
+      },
+    }))
+  },
+
+  syncPersistedRevision: (filePath, currentContent, savedSnapshotContent = currentContent) => {
+    if (!filePath || filePath === '__untitled__') return
+    const key = normalizeDocumentPath(filePath)
+    const doc = get().documents[key]
+    if (!doc) {
+      deletePersistedRevision(filePath)
+      return
+    }
+    persistRevisionIfPending(filePath, doc, currentContent, savedSnapshotContent)
+  },
+
+  clearDocument: (filePath, options) => {
+    const key = normalizeDocumentPath(filePath)
+    if (!options?.keepPersisted) {
+      deletePersistedRevision(filePath)
+    }
     set((state) => {
       if (!(key in state.documents)) return state
       const next = { ...state.documents }
       delete next[key]
       return { documents: next }
+    })
+  },
+
+  clearDocuments: (filePaths) => {
+    for (const filePath of filePaths) {
+      deletePersistedRevision(filePath)
+    }
+    set((state) => {
+      const next = { ...state.documents }
+      let changed = false
+      for (const filePath of filePaths) {
+        const key = normalizeDocumentPath(filePath)
+        if (key in next) {
+          delete next[key]
+          changed = true
+        }
+      }
+      return changed ? { documents: next } : state
     })
   },
 

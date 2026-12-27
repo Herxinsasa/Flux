@@ -45,8 +45,9 @@ import { shouldAutoCompress } from '../../../../shared/history-compress'
 import type { FileInfo } from '../../../../shared/types'
 import { buildReviewAgentContext, shouldInjectReviewContext } from '../../utils/reviewAgentContext'
 import { parseValidatedWritePreview } from '../../utils/writePreviewPayload'
+import { useT } from '../../utils/i18n'
 
-const WORKING_HINTS = [
+const WORKING_HINTS_ZH = [
   '思考中...',
   '梦游中...',
   '发呆中...',
@@ -59,6 +60,21 @@ const WORKING_HINTS = [
   '代码精灵请就位...',
   '正在召唤正确答案...',
   '马上就好，先别眨眼...',
+]
+
+const WORKING_HINTS_EN = [
+  'Thinking...',
+  'Daydreaming...',
+  'Pondering...',
+  'Brainstorming...',
+  'Connecting dots...',
+  'CPU warming up...',
+  'Working on it...',
+  'Negotiating with bugs...',
+  'Loading inspiration 99%...',
+  'Summoning solution...',
+  'Crafting answer...',
+  'Almost ready...',
 ]
 
 function escapeRegExp(s: string): string {
@@ -127,12 +143,20 @@ interface ChatPanelProps {
 /*  Agent status labels                                                */
 /* ------------------------------------------------------------------ */
 
-const STATUS_LABELS: Record<AgentStatus, string> = {
+const STATUS_LABELS_ZH: Record<AgentStatus, string> = {
   idle: '',
   running: 'Agent 运行中',
   streaming: 'Agent 运行中',
   restarting: 'Agent 已恢复',
   error: 'Agent 错误，请重试',
+}
+
+const STATUS_LABELS_EN: Record<AgentStatus, string> = {
+  idle: '',
+  running: 'Agent running',
+  streaming: 'Agent running',
+  restarting: 'Agent restarted',
+  error: 'Agent error, retry',
 }
 
 /* ------------------------------------------------------------------ */
@@ -225,6 +249,7 @@ function parseStreamEvent(data: string): StreamEvent {
 /* ------------------------------------------------------------------ */
 
 export function ChatPanel({ onNavigateToSettings }: ChatPanelProps) {
+  const { t, language } = useT()
   const [slashSkillMetas, setSlashSkillMetas] = useState<SkillMeta[]>([])
   useEffect(() => {
     void window.electronAPI.skill.list().then((res) => {
@@ -433,16 +458,16 @@ export function ChatPanel({ onNavigateToSettings }: ChatPanelProps) {
 
   /* ── Report export: show when AI analysis complete + has tool_results ── */
 
-  const reportInfo = useMemo<{ show: boolean; content: string; defaultName: string; buttonLabel: string }>(() => {
-    if (agentStatus !== 'idle') return { show: false, content: '', defaultName: 'analysis-report.md', buttonLabel: '导出报告' }
-    if (!reportSourceMessageId) return { show: false, content: '', defaultName: 'analysis-report.md', buttonLabel: '导出报告' }
+  const reportInfo = useMemo<{ show: boolean; content: string; defaultName: string }>(() => {
+    if (agentStatus !== 'idle') return { show: false, content: '', defaultName: 'analysis-report.md' }
+    if (!reportSourceMessageId) return { show: false, content: '', defaultName: 'analysis-report.md' }
 
     const currentAiMessage = messages.find(
       (m) => m.id === reportSourceMessageId && m.role === 'ai',
     ) as Message | undefined
 
     if (!currentAiMessage) {
-      return { show: false, content: '', defaultName: 'analysis-report.md', buttonLabel: '导出报告' }
+      return { show: false, content: '', defaultName: 'analysis-report.md' }
     }
 
     const { reportRequested, problemSummaryRequested } = reportIntentForAiMessage(
@@ -451,7 +476,7 @@ export function ChatPanel({ onNavigateToSettings }: ChatPanelProps) {
     )
 
     if (!reportRequested && !problemSummaryRequested) {
-      return { show: false, content: '', defaultName: 'analysis-report.md', buttonLabel: '导出报告' }
+      return { show: false, content: '', defaultName: 'analysis-report.md' }
     }
 
     const exportContent = buildExportReportContent(currentAiMessage, {
@@ -460,14 +485,13 @@ export function ChatPanel({ onNavigateToSettings }: ChatPanelProps) {
     })
 
     if (!exportContent) {
-      return { show: false, content: '', defaultName: 'analysis-report.md', buttonLabel: '导出报告' }
+      return { show: false, content: '', defaultName: 'analysis-report.md' }
     }
 
     return {
       show: true,
       content: exportContent,
       defaultName: problemSummaryRequested ? 'problem-summary.md' : 'analysis-report.md',
-      buttonLabel: '导出报告',
     }
   }, [agentStatus, messages, reportSourceMessageId, previewMetaByChangeId])
 
@@ -1207,10 +1231,13 @@ export function ChatPanel({ onNavigateToSettings }: ChatPanelProps) {
     return () => window.clearInterval(timer)
   }, [shouldForceFollowLatest])
 
-  const rotatingHint = WORKING_HINTS[workingHintIndex % WORKING_HINTS.length]
+  const rotatingHint = (language === 'en' ? WORKING_HINTS_EN : WORKING_HINTS_ZH)[
+    workingHintIndex % WORKING_HINTS_ZH.length
+  ]
+  const statusLabels = language === 'en' ? STATUS_LABELS_EN : STATUS_LABELS_ZH
   const headerStatusText = shouldRotateStatusHints
     ? rotatingHint
-    : (agentStatus === 'idle' ? '就绪' : STATUS_LABELS[agentStatus] || '就绪')
+    : (agentStatus === 'idle' ? t('就绪', 'Ready') : statusLabels[agentStatus] || t('就绪', 'Ready'))
 
   useEffect(() => {
     if (!shouldRotateStatusHints) return
@@ -1247,15 +1274,15 @@ export function ChatPanel({ onNavigateToSettings }: ChatPanelProps) {
         </div>
 
         <p className="text-app text-[var(--text-secondary)] font-medium mb-1">
-          请先配置 AI 提供商
+          {t('请先配置 AI 提供商', 'Configure an AI Provider')}
         </p>
         <p className="text-app-sm text-[var(--text-hint)] text-center mb-4 leading-relaxed">
-          需要配置至少一个 AI 提供商才能使用 AI 对话功能。
+          {t('需要配置至少一个 AI 提供商才能使用 AI 对话功能。', 'At least one AI provider must be configured before using AI chat.')}
         </p>
 
         {/* Disabled input visual */}
         <div className="w-full bg-[var(--bg-primary)] border border-[var(--border-subtle)] rounded-[var(--radius-sm)] px-3 py-2 mb-4 opacity-50">
-          <span className="text-app-sm text-[var(--text-hint)]">输入消息...</span>
+          <span className="text-app-sm text-[var(--text-hint)]">{t('输入消息...', 'Type a message...')}</span>
         </div>
 
         {onNavigateToSettings && (
@@ -1265,7 +1292,7 @@ export function ChatPanel({ onNavigateToSettings }: ChatPanelProps) {
             className="flex items-center gap-2 px-4 py-2.5 text-app rounded-[var(--radius-sm)] bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] transition-colors font-medium"
           >
             <Settings size={16} strokeWidth={2} aria-hidden />
-            前往设置
+            {t('前往设置', 'Open Settings')}
           </button>
         )}
       </aside>
@@ -1280,7 +1307,7 @@ export function ChatPanel({ onNavigateToSettings }: ChatPanelProps) {
     <aside className="chat-panel">
       {/* Header — matches Pencil: "AI 对话" + status dot + text */}
       <div className="chat-header">
-        <p className="chat-header-title">AI 对话</p>
+        <p className="chat-header-title">{t('AI 对话', 'AI Chat')}</p>
         <span
           className={`chat-header-status-dot ${shouldRotateStatusHints ? 'status-dot-pulse' : ''}`}
           style={{ backgroundColor: agentStatus === 'idle' ? 'var(--success)' : 'var(--accent)' }}
@@ -1295,7 +1322,7 @@ export function ChatPanel({ onNavigateToSettings }: ChatPanelProps) {
         {messages.length === 0 && !isRunning ? (
           /* Empty state */
           <div className="flex-1 flex flex-col items-center justify-center p-6">
-            <p className="text-[13.5px] text-[var(--text-hint)] mb-4">开始与 AI 对话</p>
+            <p className="text-[13.5px] text-[var(--text-hint)] mb-4">{t('开始与 AI 对话', 'Start chatting with AI')}</p>
             <SuggestionChips onSelect={handleSuggestionSelect} />
           </div>
         ) : (
@@ -1349,7 +1376,7 @@ export function ChatPanel({ onNavigateToSettings }: ChatPanelProps) {
                     return (
                       <div className="chat-list-item" style={gapStyle}>
                         <div className="msg-row msg-row--ai">
-                          <div className="msg-ai-tool-anchor">AI 工具执行中</div>
+                          <div className="msg-ai-tool-anchor">{t('AI 工具执行中', 'Running AI tools')}</div>
                         </div>
                       </div>
                     )
@@ -1416,7 +1443,6 @@ export function ChatPanel({ onNavigateToSettings }: ChatPanelProps) {
         <ReportExport
           content={reportInfo.content}
           defaultName={reportInfo.defaultName}
-          buttonLabel={reportInfo.buttonLabel}
         />
       )}
 

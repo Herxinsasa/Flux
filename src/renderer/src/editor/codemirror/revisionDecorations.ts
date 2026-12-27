@@ -112,7 +112,7 @@ export function buildRevisionDecorationSet(
     }
     for (let ln = startLine; ln <= endLine; ln++) {
       const line = doc.line(ln)
-      const tintClass = isAll && hunk.kind === 'add' ? ' flux-cm-rev-tint-add' : isAll && hunk.kind === 'mod' ? ' flux-cm-rev-tint-add' : ''
+      const tintClass = isAll ? ' flux-cm-rev-tint-add' : ''
       entries.push({
         pos: line.from,
         sort: 1,

@@ -53,9 +53,13 @@ interface ReviewState {
   setActiveCommentId: (commentId: string | null) => void
   /** 双击批注项跳转：设置 active 并递增 tick，即使目标与当前相同也会触发编辑器重新定位 */
   requestLocate: (commentId: string) => void
+  clearDocument: (sourcePath: string) => void
+  clearDocuments: (sourcePaths: string[]) => void
+  resetAll: () => void
 }
 
 const loadRequests = new Map<string, number>()
+let nextLoadRequestId = 0
 const MAX_SAVE_ATTEMPTS = 3
 
 function nextCommentId(): string {
@@ -97,12 +101,15 @@ export const useReviewStore = create<ReviewState>((set, get) => {
       expectedVersion,
     })
     if (!response.success || !response.data) {
-      set((state) => ({
-        documents: {
-          ...state.documents,
-          [key]: { ...state.documents[key], saving: false, error: response.error ?? '批注保存失败', errorCode: response.code },
-        },
-      }))
+      set((state) => {
+        if (!(key in state.documents)) return state
+        return {
+          documents: {
+            ...state.documents,
+            [key]: { ...state.documents[key], saving: false, error: response.error ?? '批注保存失败', errorCode: response.code },
+          },
+        }
+      })
       return false
     }
     const latest = get().documents[key]
@@ -130,16 +137,19 @@ export const useReviewStore = create<ReviewState>((set, get) => {
 
     // The sidecar write succeeded, but the in-memory anchors moved while it was in flight.
     // Keep the newer anchors, carry only the concurrency token forward, then persist them.
-    set((state) => ({
-      documents: {
-        ...state.documents,
-        [key]: {
-          ...state.documents[key],
-          sidecarVersion: response.data!.sidecarVersion,
-          saving: false,
+    set((state) => {
+      if (!(key in state.documents)) return state
+      return {
+        documents: {
+          ...state.documents,
+          [key]: {
+            ...state.documents[key],
+            sidecarVersion: response.data!.sidecarVersion,
+            saving: false,
+          },
         },
-      },
-    }))
+      }
+    })
     const currentAfterSave = get().documents[key]
     if (attempt >= MAX_SAVE_ATTEMPTS) return true
     return currentAfterSave
@@ -157,7 +167,7 @@ export const useReviewStore = create<ReviewState>((set, get) => {
 
     loadDocument: async (sourcePath, sourceContent) => {
       const key = normalizeDocumentPath(sourcePath)
-      const requestId = (loadRequests.get(key) ?? 0) + 1
+      const requestId = ++nextLoadRequestId
       loadRequests.set(key, requestId)
       const previous = get().documents[key]
       const saveWasInFlight = previous?.saving === true
@@ -177,7 +187,10 @@ export const useReviewStore = create<ReviewState>((set, get) => {
       const response = await window.electronAPI.review.load({ sourcePath, sourceContent })
       if (loadRequests.get(key) !== requestId) return
       if (saveWasInFlight) {
-        set((state) => ({ documents: { ...state.documents, [key]: { ...state.documents[key], loading: false } } }))
+        set((state) => {
+          if (!(key in state.documents)) return state
+          return { documents: { ...state.documents, [key]: { ...state.documents[key], loading: false } } }
+        })
         return
       }
       if (!response.success || !response.data) {
@@ -359,5 +372,34 @@ export const useReviewStore = create<ReviewState>((set, get) => {
     setFilter: (filter) => set({ filter }),
     setActiveCommentId: (activeCommentId) => set({ activeCommentId }),
     requestLocate: (commentId) => set((state) => ({ activeCommentId: commentId, locateTick: state.locateTick + 1 })),
+    clearDocument: (sourcePath) => {
+      const key = normalizeDocumentPath(sourcePath)
+      loadRequests.delete(key)
+      set((state) => {
+        if (!(key in state.documents)) return state
+        const next = { ...state.documents }
+        delete next[key]
+        return { documents: next }
+      })
+    },
+    clearDocuments: (sourcePaths) => {
+      const keys = sourcePaths.map((p) => normalizeDocumentPath(p))
+      for (const key of keys) loadRequests.delete(key)
+      set((state) => {
+        const next = { ...state.documents }
+        let changed = false
+        for (const key of keys) {
+          if (key in next) {
+            delete next[key]
+            changed = true
+          }
+        }
+        return changed ? { documents: next } : state
+      })
+    },
+    resetAll: () => {
+      loadRequests.clear()
+      set({ documents: {}, activeCommentId: null })
+    },
   }
 })

@@ -1,12 +1,14 @@
 import { Pin, X } from 'lucide-react'
 import { useSessionContextStore } from '../../stores/sessionContextStore'
 import { useFileStore } from '../../stores/fileStore'
+import { useT } from '../../utils/i18n'
 
 interface PinnedFactsBarProps {
   onPersistHint?: (message: string) => void
 }
 
 export function PinnedFactsBar({ onPersistHint }: PinnedFactsBarProps) {
+  const { t } = useT()
   const pinnedFacts = useSessionContextStore((s) => s.pinnedFacts)
   const unpinFact = useSessionContextStore((s) => s.unpinFact)
   const persistWorkspaceSession = useSessionContextStore((s) => s.persistWorkspaceSession)
@@ -18,7 +20,7 @@ export function PinnedFactsBar({ onPersistHint }: PinnedFactsBarProps) {
     unpinFact(index)
     if (workspaceRoot) {
       void persistWorkspaceSession(workspaceRoot).then((ok) => {
-        if (ok) onPersistHint?.('已更新工作区 session-summary')
+        if (ok) onPersistHint?.(t('已更新工作区 session-summary', 'Updated workspace session summary'))
       })
     }
   }
@@ -49,7 +51,7 @@ export function PinnedFactsBar({ onPersistHint }: PinnedFactsBarProps) {
         }}
       >
         <Pin size={12} aria-hidden />
-        已钉住
+        {t('已钉住', 'Pinned')}
       </span>
       {pinnedFacts.map((fact, i) => (
         <span
@@ -81,7 +83,7 @@ export function PinnedFactsBar({ onPersistHint }: PinnedFactsBarProps) {
           <button
             type="button"
             onClick={() => handleUnpin(i)}
-            aria-label="取消钉住"
+            aria-label={t('取消钉住', 'Unpin')}
             style={{
               border: 'none',
               background: 'transparent',

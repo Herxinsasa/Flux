@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { useChatStore } from '../../stores/chatStore'
 import type { SkillMeta } from '../../../../shared/types'
+import { useT } from '../../utils/i18n'
 
 export interface MentionFileEntry {
   path: string
@@ -37,6 +38,7 @@ export function ChatInput({
   slashSkills,
   onCompact,
 }: ChatInputProps) {
+  const { t } = useT()
   const [text, setText] = useState('')
   const [attachments, setAttachments] = useState<string[]>([])
   const [skillInvocations, setSkillInvocations] = useState<string[]>([])
@@ -500,7 +502,7 @@ export function ChatInput({
         <div
           className="absolute left-0 right-0 bottom-full mb-1 z-50 rounded-[var(--radius-sm)] border border-[var(--border-visible)] bg-[var(--bg-card)] shadow-lg max-h-[min(22rem,70vh)] overflow-y-auto flux-scroll"
           role="listbox"
-          aria-label="Skill 列表"
+          aria-label={t('Skill 列表', 'Skill List')}
         >
           {filteredSlashSkills.map((s, i) => (
             <button
@@ -576,7 +578,7 @@ export function ChatInput({
               )
             }}
             onKeyDown={handleKeyDown}
-            placeholder="输入你的想法..."
+            placeholder={t('输入你的想法...', 'Ask anything...')}
             disabled={isRunning || disabled}
             rows={1}
             autoFocus
@@ -586,7 +588,7 @@ export function ChatInput({
               <button
                 onClick={onCancel}
                 className="chat-input-stop-btn"
-                title="停止生成 (Esc)"
+                title={t('停止生成 (Esc)', 'Stop generating (Esc)')}
               >
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="var(--error)">
                   <rect x="2" y="2" width="8" height="8" rx="1" />
@@ -597,7 +599,7 @@ export function ChatInput({
                 onClick={handleSend}
                 disabled={(!text.trim() && skillInvocations.length === 0) || disabled}
                 className="chat-input-send-btn"
-                title="发送 (Enter)"
+                title={t('发送 (Enter)', 'Send (Enter)')}
               >
                 <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="7" y1="12" x2="7" y2="2" />

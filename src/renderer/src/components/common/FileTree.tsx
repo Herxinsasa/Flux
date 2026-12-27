@@ -3,6 +3,7 @@ import { useFileStore, type FileEntry } from '../../stores/fileStore'
 import { useFileImport } from '../../hooks/useFileImport'
 import { WorkspaceTreePanel } from './WorkspaceTreePanel'
 import { MacFileIcon } from './MacFileIcons'
+import { useT } from '../../utils/i18n'
 
 function formatSize(bytes: number): string {
   if (bytes === 0) return ''
@@ -25,6 +26,7 @@ function isPathInsideWorkspace(filePath: string, workspaceRoot: string | null): 
 /* ── FileTreeItem ── */
 
 function FileTreeItem({ file, badge }: { file: FileEntry; badge?: string }) {
+  const { t } = useT()
   const currentFile = useFileStore((s) => s.currentFile)
   const setCurrentFile = useFileStore((s) => s.setCurrentFile)
   const removeFile = useFileStore((s) => s.removeFile)
@@ -73,8 +75,8 @@ function FileTreeItem({ file, badge }: { file: FileEntry; badge?: string }) {
         type="button"
         onClick={handleClose}
         className="shrink-0 w-5 h-5 rounded text-[var(--text-hint)] hover:text-[var(--text-primary)] hover:bg-[var(--hover)] border-0 bg-transparent cursor-pointer leading-none"
-        title={`关闭 ${file.name}`}
-        aria-label={`关闭 ${file.name}`}
+        title={`${t('关闭', 'Close')} ${file.name}`}
+        aria-label={`${t('关闭', 'Close')} ${file.name}`}
       >
         ×
       </button>
@@ -85,6 +87,7 @@ function FileTreeItem({ file, badge }: { file: FileEntry; badge?: string }) {
 /* ── FileTree ── */
 
 export function FileTree() {
+  const { t } = useT()
   const files = useFileStore((s) => s.files)
   const workspaceRoot = useFileStore((s) => s.workspaceRoot)
   const workspaceFiles = useFileStore((s) => s.workspaceFiles)
@@ -175,7 +178,7 @@ export function FileTree() {
         <section className="flex-1 flex flex-col min-h-0 overflow-hidden">
           <div className="shrink-0 flex items-center justify-between gap-2 pb-1 px-1">
             <span className="text-app-xs text-[var(--text-tertiary)] uppercase tracking-wide">
-              {hasWorkspace ? '工作区' : '文件'}
+              {hasWorkspace ? t('工作区', 'Workspace') : t('文件', 'Files')}
             </span>
             <div className="flex gap-1 shrink-0">
               <button
@@ -183,7 +186,7 @@ export function FileTree() {
                 className="text-app-xs px-1.5 py-0.5 rounded border-0 bg-[var(--hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                 onClick={() => void openFolder()}
               >
-                打开文件夹
+                {t('打开文件夹', 'Open Folder')}
               </button>
               {workspaceRoot && (
                 <button
@@ -191,14 +194,14 @@ export function FileTree() {
                   className="text-app-xs px-1.5 py-0.5 rounded border-0 bg-transparent text-[var(--text-hint)] hover:text-[var(--text-secondary)] cursor-pointer"
                   onClick={() => clearWorkspace()}
                 >
-                  关闭
+                  {t('关闭', 'Close')}
                 </button>
               )}
             </div>
           </div>
           {workspaceScanStatus === 'error' && (
             <p className="shrink-0 text-app-xs text-[var(--danger)] px-1 mb-1" role="alert">
-              {workspaceScanError ?? '打开文件夹失败'}
+              {workspaceScanError ?? t('打开文件夹失败', 'Failed to open folder')}
             </p>
           )}
           {workspaceRoot && (
@@ -225,8 +228,8 @@ export function FileTree() {
             <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flux-scroll flux-scroll--panel pr-0.5">
               {worksetFiles.length === 0 ? (
                 <div className="px-2 py-4 text-center rounded-[var(--radius-sm)] bg-[var(--bg-card)]/50">
-                  <p className="text-app-sm text-[var(--text-hint)]">暂无已打开文件</p>
-                  <p className="text-app-xs text-[var(--text-hint)] mt-1">打开文件、文件夹或拖入</p>
+                  <p className="text-app-sm text-[var(--text-hint)]">{t('暂无已打开文件', 'No open files')}</p>
+                  <p className="text-app-xs text-[var(--text-hint)] mt-1">{t('打开文件、文件夹或拖入', 'Open a file, folder, or drop here')}</p>
                 </div>
               ) : (
                 <div className="flex flex-col gap-[2px]">
@@ -245,18 +248,18 @@ export function FileTree() {
 
             <section className="shrink-0 flex flex-col overflow-hidden max-h-[42%] min-h-[96px]">
               <div className="shrink-0 px-1 pb-1 text-app-xs text-[var(--text-tertiary)] uppercase tracking-wide">
-                工作集 {worksetFiles.length > 0 ? `(${worksetFiles.length})` : ''}
+                {t('工作集', 'Working Set')} {worksetFiles.length > 0 ? `(${worksetFiles.length})` : ''}
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flux-scroll flux-scroll--panel pr-0.5">
                 {worksetFiles.length === 0 ? (
                   <div className="px-2 py-2 text-app-xs text-[var(--text-hint)] rounded-[var(--radius-sm)] bg-[var(--bg-card)]/50">
-                    当前打开文件都在工作区树中
+                    {t('当前打开文件都在工作区树中', 'All open files are in the workspace tree')}
                   </div>
                 ) : (
                   <div className="flex flex-col gap-[2px]">
                     {worksetFiles.map((f) => {
                       const isExternal = !isPathInsideWorkspace(f.path, workspaceRoot)
-                      return <FileTreeItem key={f.path} file={f} badge={isExternal ? '外部' : undefined} />
+                      return <FileTreeItem key={f.path} file={f} badge={isExternal ? t('外部', 'External') : undefined} />
                     })}
                   </div>
                 )}
@@ -270,10 +273,10 @@ export function FileTree() {
         <button
           type="button"
           onClick={importFile}
-          title="也可使用菜单「文件 → 打开文件夹」加载整个目录"
+          title={t('也可使用菜单「文件 → 打开文件夹」加载整个目录', 'Or use File → Open Folder to load a directory')}
           className="w-full h-16 flex flex-col items-center justify-center gap-1 rounded-[var(--radius-md)] bg-[var(--bg-card)] text-app-sm text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] transition-colors cursor-pointer border border-dashed border-[var(--border-subtle)]"
         >
-          拖拽或打开文件
+          {t('拖拽或打开文件', 'Drop or Open File')}
         </button>
       </div>
     </div>

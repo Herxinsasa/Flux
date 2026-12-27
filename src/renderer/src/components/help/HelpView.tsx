@@ -3,12 +3,14 @@ import { ArrowLeft } from 'lucide-react'
 import { MdPreview } from '../editor/MdPreview'
 import helpContent from '../../help/help-content.md?raw'
 import { parseMarkdownOutline, type MdOutlineItem } from '../../utils/markdownHeadingIds'
+import { useT } from '../../utils/i18n'
 
 interface HelpViewProps {
   onBack: () => void
 }
 
 export function HelpView({ onBack }: HelpViewProps) {
+  const { t } = useT()
   const [scrollTarget, setScrollTarget] = useState<{ id: string | null; key: number }>({
     id: null,
     key: 0,
@@ -23,9 +25,9 @@ export function HelpView({ onBack }: HelpViewProps) {
       <header className="flux-settings-header">
         <button type="button" onClick={onBack} className="flux-settings-back-btn">
           <ArrowLeft size={15} aria-hidden="true" />
-          <span>返回</span>
+          <span>{t('返回', 'Back')}</span>
         </button>
-        <h1 className="flux-settings-title">帮助中心</h1>
+        <h1 className="flux-settings-title">{t('帮助中心', 'Help Center')}</h1>
       </header>
 
       <div className="flex-1 min-h-0 flex overflow-hidden">
@@ -42,7 +44,7 @@ export function HelpView({ onBack }: HelpViewProps) {
               letterSpacing: '0.02em',
             }}
           >
-            文档目录
+            {t('文档目录', 'Contents')}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             {outline.map((item) => (

@@ -4,6 +4,7 @@ import {
   estimateInputChars,
   type BudgetChatMessage,
 } from '../../../../shared/context-budget'
+import { useT } from '../../utils/i18n'
 
 interface ChatContextBarProps {
   history: BudgetChatMessage[]
@@ -24,6 +25,7 @@ export function ChatContextBar({
   isRunning,
   isAutoCompressing = false,
 }: ChatContextBarProps) {
+  const { language } = useT()
   const estimate = estimateInputChars({
     system: 'x'.repeat(systemChars + (hasSummary ? 2000 : 0)),
     preface: prefaceChars > 0 ? 'x'.repeat(prefaceChars) : undefined,
@@ -100,7 +102,7 @@ export function ChatContextBar({
               color: level === 'ok' ? undefined : barColor,
             }}
           >
-            约 {kb} / {capKb} KB（≈{estimate.tokenEstimate.toLocaleString()} tokens）
+            ≈ {kb} / {capKb} KB ({estimate.tokenEstimate.toLocaleString()} tokens)
           </span>
         </div>
         {isAutoCompressing ? (
@@ -112,7 +114,7 @@ export function ChatContextBar({
               color: 'var(--warning, #d4a017)',
             }}
           >
-            正在压缩上下文，暂不可发送…
+            {language === 'en' ? 'Compacting context…' : '正在压缩上下文，暂不可发送…'}
           </div>
         ) : !isRunning ? (
           <div
@@ -124,7 +126,19 @@ export function ChatContextBar({
               color: 'var(--text-hint)',
             }}
           >
-            <span>{level === 'ok' ? '上下文用量正常' : level === 'warn' ? '上下文接近上限' : '上下文已超出上限'}</span>
+            <span>
+              {language === 'en'
+                ? level === 'ok'
+                  ? 'Context usage normal'
+                  : level === 'warn'
+                    ? 'Approaching context limit'
+                    : 'Context limit exceeded'
+                : level === 'ok'
+                  ? '上下文用量正常'
+                  : level === 'warn'
+                    ? '上下文接近上限'
+                    : '上下文已超出上限'}
+            </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--text-tertiary)' }}>
               <span
                 aria-hidden="true"
@@ -135,7 +149,7 @@ export function ChatContextBar({
                   background: 'var(--success)',
                 }}
               />
-              自动压缩已启用
+              {language === 'en' ? 'Auto-compact on' : '自动压缩已启用'}
             </span>
           </div>
         ) : null}

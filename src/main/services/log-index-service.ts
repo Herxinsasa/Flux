@@ -58,6 +58,7 @@ interface LogIndexTask {
   cancelled: boolean
 }
 
+const MAX_CACHED_LOG_INDEXES = 5
 const indexCache = new Map<string, CacheEntry>()
 const latestCacheKeyByPath = new Map<string, string>()
 const indexTasks = new Map<string, LogIndexTask>()
@@ -70,16 +71,34 @@ function cacheKey(filePath: string, size: number, mtimeMs: number): string {
 function getCachedEntry(filePath: string): CacheEntry | undefined {
   const resolved = path.resolve(filePath)
   const key = latestCacheKeyByPath.get(resolved)
-  return key ? indexCache.get(key) : undefined
+  if (!key) return undefined
+  const entry = indexCache.get(key)
+  if (entry) {
+    // Refresh insertion order for LRU eviction
+    latestCacheKeyByPath.delete(resolved)
+    latestCacheKeyByPath.set(resolved, key)
+  }
+  return entry
 }
 
 function setCachedEntry(filePath: string, entry: CacheEntry): void {
   const resolved = path.resolve(filePath)
   const previous = latestCacheKeyByPath.get(resolved)
-  if (previous) indexCache.delete(previous)
+  if (previous) {
+    indexCache.delete(previous)
+    latestCacheKeyByPath.delete(resolved)
+  }
   const key = cacheKey(resolved, entry.size, entry.mtimeMs)
   indexCache.set(key, entry)
   latestCacheKeyByPath.set(resolved, key)
+
+  while (latestCacheKeyByPath.size > MAX_CACHED_LOG_INDEXES) {
+    const oldestPath = latestCacheKeyByPath.keys().next().value
+    if (!oldestPath) break
+    const oldestKey = latestCacheKeyByPath.get(oldestPath)
+    latestCacheKeyByPath.delete(oldestPath)
+    if (oldestKey) indexCache.delete(oldestKey)
+  }
 }
 
 function newlineBytes(encoding: string): Buffer {

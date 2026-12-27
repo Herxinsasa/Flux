@@ -998,7 +998,7 @@ function MdWysiwygEditorInner({
   })
 
   useEffect(() => {
-    if (!viewReady || !viewRef.current) return
+    if (!active || !viewReady || !viewRef.current) return
     if (!docRevision || !docRevision.tracking || docRevision.markupView === 'none') {
       refreshWysiwygRevisionDecorations(viewRef.current, {
         tracking: false,
@@ -1016,7 +1016,7 @@ function MdWysiwygEditorInner({
       hunks,
       activeHunkId: docRevision.activeHunkId,
     })
-  }, [contentForRevision, docRevision, savedSnapshotForRevision, viewReady])
+  }, [active, contentForRevision, docRevision, savedSnapshotForRevision, viewReady])
 
   useEffect(() => {
     if (!viewReady || !viewRef.current) return

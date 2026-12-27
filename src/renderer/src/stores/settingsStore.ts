@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { AppearanceSnapshot, AppearanceUpdate } from '../../../shared/types'
+import { readStoredLanguage, writeStoredLanguage, type AppLanguage } from '../utils/i18n'
 
 type Theme = 'dark' | 'light'
 
@@ -124,6 +125,7 @@ export function applyReadingPreferences(preferences: ReadingPreferences): void {
 
 interface SettingsState {
   theme: Theme
+  language: AppLanguage
   providers: Provider[]
   activeProvider: string | null
   isConfigured: boolean
@@ -136,6 +138,7 @@ interface SettingsState {
   sessionMaxStorageMb: number
   setTheme: (theme: Theme) => void
   toggleTheme: () => void
+  setLanguage: (language: AppLanguage) => void
   setProviders: (providers: Provider[]) => void
   setActiveProvider: (id: string | null) => void
   setConfigured: (configured: boolean) => void
@@ -162,6 +165,7 @@ function persistAppearance(update: AppearanceUpdate): void {
 
 export const useSettingsStore = create<SettingsState>((set) => ({
   theme: getInitialTheme(),
+  language: readStoredLanguage(),
   providers: [],
   activeProvider: null,
   isConfigured: false,
@@ -184,6 +188,10 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     persistAppearance({ theme })
     return { theme }
   }),
+  setLanguage: (language) => {
+    writeStoredLanguage(language)
+    set({ language })
+  },
   setProviders: (providers) => set({ providers }),
   setActiveProvider: (id) => set({ activeProvider: id }),
   setConfigured: (configured) => set({ isConfigured: configured }),

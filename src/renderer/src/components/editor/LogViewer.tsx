@@ -4,6 +4,7 @@ import { useLogParser, parseLogLine, type LogLine } from '../../hooks/useLogPars
 import { LogLine as LogLineView } from './LogLine'
 import { useEditorStore } from '../../stores/editorStore'
 import { useFileStore } from '../../stores/fileStore'
+import { useT } from '../../utils/i18n'
 
 const LINE_CHUNK = 250
 const PREFETCH_PADDING = 100
@@ -114,6 +115,7 @@ function IndexedLogList({
 }
 
 export function LogViewer() {
+  const { t } = useT()
   const content = useEditorStore((s) => s.content)
   const logIndexedPath = useEditorStore((s) => s.logIndexedPath)
   const logTotalLines = useEditorStore((s) => s.logTotalLines)
@@ -155,7 +157,7 @@ export function LogViewer() {
       <div className="flex flex-col h-full min-h-0 overflow-hidden bg-[var(--bg-viewer)]">
         {chrome}
         <div className="log-viewer-container flex-1 min-h-0">
-          <div className="log-viewer-empty">正在建立日志索引…</div>
+          <div className="log-viewer-empty">{t('正在建立日志索引…', 'Indexing log file…')}</div>
         </div>
       </div>
     )
@@ -166,7 +168,7 @@ export function LogViewer() {
       <div className="flex flex-col h-full min-h-0 overflow-hidden bg-[var(--bg-viewer)]">
         {chrome}
         <div className="log-viewer-container flex-1 min-h-0">
-          <div className="log-viewer-empty">日志索引已取消</div>
+          <div className="log-viewer-empty">{t('日志索引已取消', 'Log indexing cancelled')}</div>
         </div>
       </div>
     )
@@ -177,7 +179,7 @@ export function LogViewer() {
       <div className="flex flex-col h-full min-h-0 overflow-hidden bg-[var(--bg-viewer)]">
         {chrome}
         <div className="log-viewer-container flex-1 min-h-0">
-          <div className="log-viewer-empty">{logIndexError ?? '日志索引失败'}</div>
+          <div className="log-viewer-empty">{logIndexError ?? t('日志索引失败', 'Log indexing failed')}</div>
         </div>
       </div>
     )
@@ -189,7 +191,7 @@ export function LogViewer() {
         {chrome}
         {isLoading ? (
           <div className="log-viewer-container flex-1 min-h-0">
-            <div className="log-viewer-empty">正在加载日志索引…</div>
+            <div className="log-viewer-empty">{t('正在加载日志索引…', 'Loading log index…')}</div>
           </div>
         ) : (
           <IndexedLogList filePath={currentFile} totalLines={logTotalLines} />
@@ -203,7 +205,7 @@ export function LogViewer() {
       <div className="flex flex-col h-full min-h-0 overflow-hidden bg-[var(--bg-viewer)]">
         {chrome}
         <div className="log-viewer-container flex-1 min-h-0">
-          <div className="log-viewer-empty">正在加载日志</div>
+          <div className="log-viewer-empty">{t('正在加载日志', 'Loading log…')}</div>
         </div>
       </div>
     )
@@ -214,7 +216,7 @@ export function LogViewer() {
       <div className="flex flex-col h-full min-h-0 overflow-hidden bg-[var(--bg-viewer)]">
         {chrome}
         <div className="log-viewer-container flex-1 min-h-0">
-          <div className="log-viewer-empty">请打开 .log 文件以查看日志</div>
+          <div className="log-viewer-empty">{t('请打开 .log 文件以查看日志', 'Open a .log file to view logs')}</div>
         </div>
       </div>
     )
@@ -225,7 +227,7 @@ export function LogViewer() {
       <div className="flex flex-col h-full min-h-0 overflow-hidden bg-[var(--bg-viewer)]">
         {chrome}
         <div className="log-viewer-container flex-1 min-h-0">
-          <div className="log-viewer-empty">空文件</div>
+          <div className="log-viewer-empty">{t('空文件', 'Empty file')}</div>
         </div>
       </div>
     )

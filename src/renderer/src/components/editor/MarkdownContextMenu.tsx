@@ -23,6 +23,7 @@ import {
   type MarkdownCommandId,
   type MarkdownCommandItem,
 } from './markdownCommandModel'
+import { useT } from '../../utils/i18n'
 
 interface MenuGroup {
   label: string
@@ -106,6 +107,7 @@ export function MarkdownContextMenu({
   onClose,
   onCommand,
 }: MarkdownContextMenuProps) {
+  const { t } = useT()
   const menuRef = useRef<HTMLDivElement>(null)
   const submenuRef = useRef<HTMLDivElement>(null)
   const closeSubmenuTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -185,7 +187,7 @@ export function MarkdownContextMenu({
         onClick={() => run(item.id, disabled)}
       >
         <Icon size={16} strokeWidth={1.8} />
-        <span>{item.label}</span>
+        <span>{t(item.label, item.labelEn)}</span>
       </button>
     )
   }
@@ -202,11 +204,11 @@ export function MarkdownContextMenu({
         type="button"
         className="markdown-context-item"
         disabled={!hasSelection || !aiEnabled}
-        title={!aiEnabled ? '请先配置 AI 服务' : undefined}
+        title={!aiEnabled ? t('请先配置 AI 服务', 'Configure AI service first') : undefined}
         onClick={() => run('quote-ai', !hasSelection || !aiEnabled)}
       >
         <Quote size={16} strokeWidth={1.8} />
-        <span>引用</span>
+        <span>{t('引用', 'Quote')}</span>
       </button>
       <button
         type="button"
@@ -215,11 +217,12 @@ export function MarkdownContextMenu({
         onClick={() => run('comment', !hasSelection || !commentEnabled)}
       >
         <MessageSquareText size={16} strokeWidth={1.8} />
-        <span>批注</span>
+        <span>{t('批注', 'Comment')}</span>
       </button>
       <div className="markdown-context-separator" />
       {GROUPS.map((group) => {
         const Icon = group.icon
+        const matchedGroup = MARKDOWN_COMMAND_GROUPS.find((g) => g.label === group.label)
         return (
           <div
             key={group.label}
@@ -234,7 +237,7 @@ export function MarkdownContextMenu({
               aria-expanded={openGroup === group.label}
             >
               <Icon size={16} strokeWidth={1.8} />
-              <span>{group.label}</span>
+              <span>{t(group.label, matchedGroup?.labelEn ?? group.label)}</span>
               <ChevronRight className="markdown-context-chevron" size={15} />
             </button>
             {openGroup === group.label && (

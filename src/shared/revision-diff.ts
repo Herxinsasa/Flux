@@ -300,6 +300,7 @@ export function applyRevertHunk(current: string, hunk: DiffHunk): string {
  * Never touches disk or Git.
  */
 export function applyAcceptHunk(baseline: string, hunk: DiffHunk): string {
+  const usesCrlf = baseline.includes('\r\n')
   const lines = splitNormalizedLines(baseline)
   const insertPos = hunk.kind === 'add' ? hunk.oldStart : hunk.oldStart - 1
   const deleteCount = hunk.kind === 'add' ? 0 : hunk.oldLines.length
@@ -309,7 +310,7 @@ export function applyAcceptHunk(baseline: string, hunk: DiffHunk): string {
     ...hunk.newLines,
     ...lines.slice(clampedPos + deleteCount),
   ]
-  return nextLines.join('\n')
+  return nextLines.join(usesCrlf ? '\r\n' : '\n')
 }
 
 /**

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useT } from '../../utils/i18n'
 
 interface UnsavedChangesDialogProps {
   visible: boolean
@@ -15,12 +16,12 @@ interface UnsavedChangesDialogProps {
  */
 export function UnsavedChangesDialog({
   visible,
-  fileName,
   onSave,
   onDiscard,
   onCancel,
   isLoading = false,
 }: UnsavedChangesDialogProps) {
+  const { t } = useT()
   const [isVisible, setIsVisible] = useState(visible)
 
   useEffect(() => {
@@ -96,7 +97,7 @@ export function UnsavedChangesDialog({
               color: 'var(--text-primary)',
             }}
           >
-            保存
+            {t('保存', 'Save')}
           </h2>
           <p
             style={{
@@ -106,7 +107,7 @@ export function UnsavedChangesDialog({
               lineHeight: 1.5,
             }}
           >
-            是否保存更改?
+            {t('是否保存更改?', 'Do you want to save the changes?')}
           </p>
           <p
             style={{
@@ -116,7 +117,7 @@ export function UnsavedChangesDialog({
               lineHeight: 1.5,
             }}
           >
-            如果不保存，更改将永久丢失。
+            {t('如果不保存，更改将永久丢失。', "Your changes will be lost if you don't save them.")}
           </p>
         </div>
 
@@ -159,7 +160,7 @@ export function UnsavedChangesDialog({
                 e.currentTarget.style.opacity = '1'
               }}
             >
-              {isLoading ? '保存中...' : '保存'}
+              {isLoading ? t('保存中...', 'Saving...') : t('保存', 'Save')}
             </button>
 
             {/* 不保存按钮 */}
@@ -190,7 +191,7 @@ export function UnsavedChangesDialog({
                 e.currentTarget.style.background = 'var(--bg-viewer)'
               }}
             >
-              不保存
+              {t('不保存', "Don't Save")}
             </button>
           </div>
 
@@ -222,7 +223,7 @@ export function UnsavedChangesDialog({
               e.currentTarget.style.background = 'transparent'
             }}
           >
-            取消
+            {t('取消', 'Cancel')}
           </button>
         </div>
       </div>

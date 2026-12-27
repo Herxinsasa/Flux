@@ -7,6 +7,7 @@ import {
   type RevisionMarkupView,
 } from '../../stores/revisionStore'
 import { RoundedDropdown, type RoundedDropdownOption } from '../common/RoundedDropdown'
+import { useT } from '../../utils/i18n'
 
 interface RevisionSubBarProps {
   markupView: RevisionMarkupView
@@ -25,23 +26,6 @@ interface RevisionSubBarProps {
   onRejectAll: () => void
 }
 
-const MARKUP_OPTIONS: RoundedDropdownOption<RevisionMarkupView>[] = [
-  { value: 'all', label: REVISION_MARKUP_LABEL.all },
-  { value: 'simple', label: REVISION_MARKUP_LABEL.simple },
-  { value: 'none', label: REVISION_MARKUP_LABEL.none },
-]
-
-const BASELINE_OPTIONS: RoundedDropdownOption<RevisionBaselineSource>[] = [
-  { value: 'snapshot', label: REVISION_BASELINE_LABEL.snapshot },
-  { value: 'saved', label: REVISION_BASELINE_LABEL.saved },
-  { value: 'git', label: REVISION_BASELINE_LABEL.git },
-]
-
-const MORE_OPTIONS: RoundedDropdownOption<'acceptAll' | 'rejectAll'>[] = [
-  { value: 'acceptAll', label: '全部接受' },
-  { value: 'rejectAll', label: '全部拒绝' },
-]
-
 export function RevisionSubBar({
   markupView,
   baselineSource,
@@ -58,33 +42,52 @@ export function RevisionSubBar({
   onAcceptAll,
   onRejectAll,
 }: RevisionSubBarProps) {
+  const { t } = useT()
   const activeIdx = hunks.findIndex((h) => h.id === activeHunkId)
   const displayIndex = hunks.length === 0 ? 0 : activeIdx >= 0 ? activeIdx + 1 : 1
   const canAct = hunks.length > 0
 
+  const markupOptions: RoundedDropdownOption<RevisionMarkupView>[] = [
+    { value: 'all', label: t(REVISION_MARKUP_LABEL.all, 'All Markup') },
+    { value: 'simple', label: t(REVISION_MARKUP_LABEL.simple, 'Simple Markup') },
+    { value: 'none', label: t(REVISION_MARKUP_LABEL.none, 'No Markup') },
+  ]
+  const baselineOptions: RoundedDropdownOption<RevisionBaselineSource>[] = [
+    { value: 'snapshot', label: t(REVISION_BASELINE_LABEL.snapshot, 'Revision Snapshot') },
+    { value: 'saved', label: t(REVISION_BASELINE_LABEL.saved, 'Saved Version') },
+    { value: 'git', label: REVISION_BASELINE_LABEL.git },
+  ]
+  const moreOptions: RoundedDropdownOption<'acceptAll' | 'rejectAll'>[] = [
+    { value: 'acceptAll', label: t('全部接受', 'Accept All') },
+    { value: 'rejectAll', label: t('全部拒绝', 'Reject All') },
+  ]
+
+  const markupLabel = markupOptions.find((o) => o.value === markupView)?.label ?? REVISION_MARKUP_LABEL[markupView]
+  const baselineLabel = baselineOptions.find((o) => o.value === baselineSource)?.label ?? REVISION_BASELINE_LABEL[baselineSource]
+
   return (
-    <div className="flux-sub-bar" role="toolbar" aria-label="修订工具栏">
+    <div className="flux-sub-bar" role="toolbar" aria-label={t('修订工具栏', 'Review toolbar')}>
       <div className="flex flex-wrap items-center gap-2 min-w-0">
         <RoundedDropdown
-          ariaLabel="标记显示"
-          label={REVISION_MARKUP_LABEL[markupView]}
-          options={MARKUP_OPTIONS}
+          ariaLabel={t('标记显示', 'Display for Review')}
+          label={markupLabel}
+          options={markupOptions}
           value={markupView}
           onSelect={onChangeMarkup}
         />
         <RoundedDropdown
-          ariaLabel="对照基准"
-          label={REVISION_BASELINE_LABEL[baselineSource]}
-          options={BASELINE_OPTIONS}
+          ariaLabel={t('对照基准', 'Compare Baseline')}
+          label={baselineLabel}
+          options={baselineOptions}
           value={baselineSource}
           onSelect={onChangeBaseline}
         />
         {baselineSource === 'git' && gitStatus === 'loading' && (
-          <span className="text-xs text-[var(--text-hint)]">正在读取…</span>
+          <span className="text-xs text-[var(--text-hint)]">{t('正在读取…', 'Loading…')}</span>
         )}
         {baselineSource === 'git' && gitStatus === 'unavailable' && (
           <span className="text-xs text-[var(--warning)]" role="status">
-            {gitMessage ?? 'Git HEAD 不可用'}
+            {gitMessage ?? t('Git HEAD 不可用', 'Git HEAD unavailable')}
           </span>
         )}
       </div>
@@ -96,8 +99,8 @@ export function RevisionSubBar({
               type="button"
               className="flux-icon-step-btn"
               onClick={onPrev}
-              aria-label="上一处修订"
-              title="上一处"
+              aria-label={t('上一处修订', 'Previous change')}
+              title={t('上一处', 'Previous')}
             >
               <ChevronLeft size={13} aria-hidden="true" />
             </button>
@@ -108,31 +111,31 @@ export function RevisionSubBar({
               type="button"
               className="flux-icon-step-btn"
               onClick={onNext}
-              aria-label="下一处修订"
-              title="下一处"
+              aria-label={t('下一处修订', 'Next change')}
+              title={t('下一处', 'Next')}
             >
               <ChevronRight size={13} aria-hidden="true" />
             </button>
             <span className="flux-toolbar-divider" aria-hidden="true" />
             <button type="button" className="flux-rev-accept-btn" onClick={onAccept}>
-              接受
+              {t('接受', 'Accept')}
             </button>
             <button type="button" className="flux-rev-reject-btn" onClick={onReject}>
-              拒绝
+              {t('拒绝', 'Reject')}
             </button>
             <RoundedDropdown
-              ariaLabel="更多修订操作"
+              ariaLabel={t('更多修订操作', 'More actions')}
               label="⋯"
               align="right"
-              options={MORE_OPTIONS}
+              options={moreOptions}
               onSelect={(action) => {
                 if (action === 'acceptAll') onAcceptAll()
                 else onRejectAll()
               }}
             />
           </>
-        ) : (
-          <span className="text-xs text-[var(--text-hint)]">已全部处理</span>
+        ) : baselineSource === 'git' && gitStatus !== 'ready' ? null : (
+          <span className="text-xs text-[var(--text-hint)]">{t('已全部处理', 'All resolved')}</span>
         )}
       </div>
     </div>

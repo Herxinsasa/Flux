@@ -25,6 +25,7 @@ import { resolveHeadingTargetForAnchor } from '../../utils/markdownLinkNavigatio
 import { FluxToast, type FluxToastState } from '../common/FluxToast'
 import { editorScrollRatio } from '../../utils/editorScrollPosition'
 import { flushPendingEditorDraft } from '../../utils/editorDraftBuffer'
+import { useT } from '../../utils/i18n'
 
 const OUTLINE_COLLAPSE_THRESHOLD_PX = 110
 
@@ -77,6 +78,7 @@ function basename(filePath: string): string {
 }
 
 export function MarkdownEditor() {
+  const { t } = useT()
   const markdownEditSurface = useEditorStore((s) => s.markdownEditSurface)
   const content = useEditorStore((s) => s.content)
   const setMarkdownEditSurface = useEditorStore((s) => s.setMarkdownEditSurface)
@@ -88,6 +90,8 @@ export function MarkdownEditor() {
 
   const currentFile = useFileStore((s) => s.currentFile)
   const activeDocKey = currentFile ? normalizeDocumentPath(currentFile) : '__untitled__'
+  const activeDocumentPath = useEditorStore((s) => s.activeDocumentPath)
+  const isActiveDocumentAligned = Boolean(currentFile) && activeDocumentPath === activeDocKey
   const savedSnapshotContent = useEditorStore((s) => {
     const key = s.activeDocumentPath
     return key ? (s.documentSessions[key]?.snapshot?.content ?? null) : null
@@ -110,6 +114,8 @@ export function MarkdownEditor() {
   const setDiffLayout = useRevisionStore((s) => s.setDiffLayout)
   const setOnlyChanges = useRevisionStore((s) => s.setOnlyChanges)
   const revertFromCompare = useRevisionStore((s) => s.revertFromCompare)
+  const hydrateDocument = useRevisionStore((s) => s.hydrateDocument)
+  const syncPersistedRevision = useRevisionStore((s) => s.syncPersistedRevision)
 
   const docKeyForStore = currentFile ?? '__untitled__'
   const tracking = docRevision?.tracking ?? false
@@ -362,6 +368,56 @@ export function MarkdownEditor() {
     setSourceMounted(markdownEditSurface === 'source')
   }, [currentFile])
 
+  const persistFlushRef = useRef<{
+    filePath: string | null
+    content: string
+    savedSnapshotContent: string | null
+    aligned: boolean
+    hasState: boolean
+  }>({
+    filePath: null,
+    content: '',
+    savedSnapshotContent: null,
+    aligned: false,
+    hasState: false,
+  })
+  persistFlushRef.current = {
+    filePath: currentFile,
+    content,
+    savedSnapshotContent,
+    aligned: isActiveDocumentAligned,
+    hasState: Boolean(docRevision && (docRevision.tracking || docRevision.snapshotContent !== null)),
+  }
+
+  // Restore persisted active revisions when reopening a file after app restart.
+  useEffect(() => {
+    if (!currentFile || !isActiveDocumentAligned || savedSnapshotContent === null) return
+    hydrateDocument(currentFile, content, savedSnapshotContent)
+  }, [currentFile, hydrateDocument, isActiveDocumentAligned, savedSnapshotContent])
+
+  // Debounce persistence writes while typing (350ms); cleanup only cancels timer.
+  useEffect(() => {
+    if (!currentFile || !isActiveDocumentAligned || savedSnapshotContent === null) return
+    if (!docRevision) return
+    if (!docRevision.tracking && docRevision.snapshotContent === null) return
+    const timer = window.setTimeout(() => {
+      syncPersistedRevision(currentFile, content, savedSnapshotContent)
+    }, 350)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [content, currentFile, docRevision, isActiveDocumentAligned, savedSnapshotContent, syncPersistedRevision])
+
+  // Flush pending persisted revision only when switching files or unmounting.
+  useEffect(() => {
+    return () => {
+      const snap = persistFlushRef.current
+      if (snap.filePath && snap.aligned && snap.savedSnapshotContent !== null && snap.hasState) {
+        syncPersistedRevision(snap.filePath, snap.content, snap.savedSnapshotContent)
+      }
+    }
+  }, [currentFile, syncPersistedRevision])
+
   useEffect(() => {
     if (compareMode) return
     if (markdownEditSurface === 'wysiwyg') setWysiwygMounted(true)
@@ -597,14 +653,14 @@ export function MarkdownEditor() {
             className={`flux-segmented-btn ${!compareMode && markdownEditSurface === 'wysiwyg' ? 'is-active' : ''}`}
             onClick={() => switchMarkdownSurface('wysiwyg')}
           >
-            预览
+            {t('预览', 'Preview')}
           </button>
           <button
             type="button"
             className={`flux-segmented-btn ${!compareMode && markdownEditSurface === 'source' ? 'is-active' : ''}`}
             onClick={() => switchMarkdownSurface('source')}
           >
-            源码
+            {t('源码', 'Source')}
           </button>
           <button
             type="button"
@@ -615,7 +671,7 @@ export function MarkdownEditor() {
               setCompareMode(docKeyForStore, true)
             }}
           >
-            对比
+            {t('对比', 'Compare')}
           </button>
         </div>
         <span className="flux-toolbar-divider" aria-hidden="true" />
@@ -623,11 +679,11 @@ export function MarkdownEditor() {
           type="button"
           className={`${tabBtn(outlineOpen)} inline-flex items-center gap-1.5`}
           aria-pressed={outlineOpen}
-          title={outlineOpen ? '隐藏大纲' : '显示大纲'}
+          title={outlineOpen ? t('隐藏大纲', 'Hide outline') : t('显示大纲', 'Show outline')}
           onClick={() => setOutlineOpen((o) => !o)}
         >
           <ListTree size={15} aria-hidden="true" />
-          <span>大纲</span>
+          <span>{t('大纲', 'Outline')}</span>
         </button>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto' }}>
@@ -635,7 +691,7 @@ export function MarkdownEditor() {
             type="button"
             role="switch"
             aria-checked={tracking}
-            aria-label="修订"
+            aria-label={t('修订', 'Track Changes')}
             className="flux-track-switch-btn"
             onClick={() => {
               if (!tracking && markdownEditSurface === 'wysiwyg' && !useEditorStore.getState().isDirty) {
@@ -646,7 +702,7 @@ export function MarkdownEditor() {
               toggleTracking(docKeyForStore, content)
             }}
           >
-            <span className="text-xs font-medium text-[var(--text-secondary)]">修订</span>
+            <span className="text-xs font-medium text-[var(--text-secondary)]">{t('修订', 'Track')}</span>
             <span className={`flux-switch${tracking ? ' is-on' : ''}`} aria-hidden="true">
               <span className="flux-switch-thumb" />
             </span>
@@ -657,8 +713,8 @@ export function MarkdownEditor() {
               type="button"
               className={tabBtn(false)}
               onClick={() => applyMarkdownZoomAction('out')}
-              title="缩小内容 (Ctrl+-)"
-              aria-label="缩小内容"
+              title={t('缩小内容 (Ctrl+-)', 'Zoom Out (Ctrl+-)')}
+              aria-label={t('缩小内容', 'Zoom Out')}
             >
               <ZoomOut size={16} aria-hidden="true" />
             </button>
@@ -671,7 +727,7 @@ export function MarkdownEditor() {
                 fontSize: 13,
                 fontVariantNumeric: 'tabular-nums',
               }}
-              aria-label={`当前内容缩放 ${zoomPercent}%`}
+              aria-label={`${t('当前内容缩放', 'Zoom')} ${zoomPercent}%`}
             >
               {zoomPercent}%
             </span>
@@ -679,8 +735,8 @@ export function MarkdownEditor() {
               type="button"
               className={tabBtn(false)}
               onClick={() => applyMarkdownZoomAction('in')}
-              title="放大内容 (Ctrl+=)"
-              aria-label="放大内容"
+              title={t('放大内容 (Ctrl+=)', 'Zoom In (Ctrl+=)')}
+              aria-label={t('放大内容', 'Zoom In')}
             >
               <ZoomIn size={16} aria-hidden="true" />
             </button>
@@ -688,8 +744,8 @@ export function MarkdownEditor() {
               type="button"
               className={tabBtn(false)}
               onClick={() => applyMarkdownZoomAction('reset')}
-              title="复位内容缩放 (Ctrl+0)"
-              aria-label="复位内容缩放"
+              title={t('复位内容缩放 (Ctrl+0)', 'Reset Zoom (Ctrl+0)')}
+              aria-label={t('复位内容缩放', 'Reset Zoom')}
             >
               <RotateCcw size={16} aria-hidden="true" />
             </button>

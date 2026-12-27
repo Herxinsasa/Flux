@@ -23,6 +23,10 @@ function collectPlainText(doc: ProseMirrorNode): PlainTextIndex {
   let text = ''
   const map: number[] = []
   doc.descendants((node, position) => {
+    if (node.isTextblock && text.length > 0 && text[text.length - 1] !== '\u0000') {
+      text += '\u0000'
+      map.push(-1)
+    }
     if (!node.isText || !node.text) return true
     for (let index = 0; index < node.text.length; index += 1) {
       text += node.text[index]
@@ -74,6 +78,14 @@ function splitTableCells(raw: string): string[] {
   return trimmed.split('|').map((cell) => stripInlineMarkdown(cell))
 }
 
+function createDeletedBlockWidget(text: string, hunkId: string, isActive: boolean): HTMLElement {
+  const el = document.createElement('div')
+  el.className = `flux-wysiwyg-rev-del-block${isActive ? ' is-active' : ''}`
+  el.dataset.revisionHunkId = hunkId
+  el.textContent = text
+  return el
+}
+
 function formatDeletedLinesReadable(lines: string[]): string {
   const formatted: string[] = []
   for (const raw of lines) {
@@ -93,6 +105,7 @@ function formatDeletedLinesReadable(lines: string[]): string {
 function resolveTopLevelBlockPos(
   doc: ProseMirrorNode,
   hunk: DiffHunk,
+  maxLineHint?: number,
 ): { from: number; to: number; boundaryPos: number } | null {
   if (doc.childCount === 0) return null
   if (hunk.newStart === 0) {
@@ -103,7 +116,13 @@ function resolveTopLevelBlockPos(
   doc.forEach((node, offset) => {
     blocks.push({ from: offset, to: offset + node.nodeSize })
   })
-  const estimatedIdx = Math.min(blocks.length - 1, Math.max(0, hunk.newStart - 1))
+  const estimatedIdx =
+    maxLineHint && maxLineHint > blocks.length
+      ? Math.min(
+          blocks.length - 1,
+          Math.max(0, Math.round(((hunk.newStart - 1) / Math.max(1, maxLineHint - 1)) * (blocks.length - 1))),
+        )
+      : Math.min(blocks.length - 1, Math.max(0, hunk.newStart - 1))
   const block = blocks[estimatedIdx]
   return { from: block.from, to: block.to, boundaryPos: block.to }
 }
@@ -292,6 +311,7 @@ export function buildWysiwygRevisionDecorations(
   const plain = collectPlainText(doc)
   const decorations: Decoration[] = []
   const decoratedBlocks = new Set<string>()
+  const maxLineHint = payload.hunks.reduce((max, h) => Math.max(max, h.newEnd, h.newStart), 0)
 
   for (const hunk of payload.hunks) {
     const isActive = hunk.id === payload.activeHunkId
@@ -302,7 +322,7 @@ export function buildWysiwygRevisionDecorations(
           ? 'flux-rev-node-del'
           : 'flux-rev-node-mod'
 
-    const estimatedBlock = resolveTopLevelBlockPos(doc, hunk)
+    const estimatedBlock = resolveTopLevelBlockPos(doc, hunk, maxLineHint)
     const preferredPos = estimatedBlock?.from
 
     if (hunk.kind === 'del') {
@@ -515,6 +535,15 @@ export function buildWysiwygRevisionDecorations(
           matchedAny = true
           cursorHint = foundPos
         }
+      } else if (oldClean && isAll && estimatedBlock) {
+        const anchorPos = cursorHint != null ? Math.min(doc.content.size, cursorHint) : estimatedBlock.boundaryPos
+        decorations.push(
+          Decoration.widget(anchorPos, () => createDeletedBlockWidget(oldClean, hunk.id, isActive), {
+            side: 1,
+            key: `rev-mod-old-${hunk.id}-${i}`,
+          }),
+        )
+        matchedAny = true
       }
     }
 

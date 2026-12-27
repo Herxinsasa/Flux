@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/revision-diff'
 import type { CompareBaselineKind, CompareBaselineState, DiffLayout } from '../../stores/revisionStore'
 import { RoundedDropdown, type RoundedDropdownOption } from '../common/RoundedDropdown'
+import { useT } from '../../utils/i18n'
 
 interface CompareViewProps {
   baseline: CompareBaselineState
@@ -28,13 +29,6 @@ interface CompareViewProps {
   /** 右侧基准为本地真实文件时，支持将左侧当前文档的差异块写入右侧文件 */
   onApplyToBaseline?: (hunk: DiffHunk) => void | Promise<void>
 }
-
-const COMPARE_BASELINE_OPTIONS: RoundedDropdownOption<CompareBaselineKind>[] = [
-  { value: 'snapshot', label: '修订快照' },
-  { value: 'saved', label: '已保存版本' },
-  { value: 'git', label: 'Git HEAD' },
-  { value: 'file', label: '选择本地文件…' },
-]
 
 function renderWordParts(parts: WordDiffPart[] | undefined, fallback: string | null, strongKind: 'add' | 'del') {
   if (fallback === null) return null
@@ -66,10 +60,16 @@ export function CompareView({
   onRevertHunk,
   onApplyToBaseline,
 }: CompareViewProps) {
-  const baselineOptions = useMemo(
-    () => (showSnapshotOption ? COMPARE_BASELINE_OPTIONS : COMPARE_BASELINE_OPTIONS.filter((opt) => opt.value !== 'snapshot')),
-    [showSnapshotOption],
-  )
+  const { t } = useT()
+  const baselineOptions = useMemo(() => {
+    const all: RoundedDropdownOption<CompareBaselineKind>[] = [
+      { value: 'snapshot', label: t('修订快照', 'Revision Snapshot') },
+      { value: 'saved', label: t('已保存版本', 'Saved Version') },
+      { value: 'git', label: 'Git HEAD' },
+      { value: 'file', label: t('选择本地文件…', 'Choose Local File…') },
+    ]
+    return showSnapshotOption ? all : all.filter((opt) => opt.value !== 'snapshot')
+  }, [showSnapshotOption, t])
   const baselineText = baseline.content
   const canDiff = baselineText !== null && !baseline.loading && !baseline.error
 
@@ -103,13 +103,19 @@ export function CompareView({
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
       {/* Control bar: strictly no ambiguous → arrow */}
-      <div className="flux-sub-bar" role="toolbar" aria-label="对比控制栏">
+      <div className="flux-sub-bar" role="toolbar" aria-label={t('对比控制栏', 'Compare controls')}>
         <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <span className="text-xs font-medium text-[var(--text-secondary)]">当前文档</span>
+          <span className="text-xs font-medium text-[var(--text-secondary)]">{t('当前文档', 'Current Document')}</span>
           <span className="text-xs px-1 text-[var(--text-hint)]">vs</span>
           <RoundedDropdown
-            ariaLabel="对比基准"
-            label={baseline.label}
+            ariaLabel={t('对比基准', 'Compare baseline')}
+            label={
+              baseline.kind === 'snapshot'
+                ? t('修订快照', 'Revision Snapshot')
+                : baseline.kind === 'saved'
+                  ? t('已保存版本', 'Saved Version')
+                  : baseline.label
+            }
             options={baselineOptions}
             value={baseline.kind}
             onSelect={onSelectBaselineKind}
@@ -129,14 +135,14 @@ export function CompareView({
               className={`flux-segmented-btn ${diffLayout === 'split' ? 'is-active' : ''}`}
               onClick={() => onChangeLayout('split')}
             >
-              并排
+              {t('并排', 'Split')}
             </button>
             <button
               type="button"
               className={`flux-segmented-btn ${diffLayout === 'unified' ? 'is-active' : ''}`}
               onClick={() => onChangeLayout('unified')}
             >
-              单栏
+              {t('单栏', 'Unified')}
             </button>
           </div>
           <button
@@ -145,7 +151,7 @@ export function CompareView({
             aria-pressed={onlyChanges}
             onClick={onToggleOnlyChanges}
           >
-            仅看改动
+            {t('仅看改动', 'Changes Only')}
           </button>
         </div>
       </div>
@@ -153,7 +159,7 @@ export function CompareView({
       {/* Body */}
       <div className="flex-1 min-h-0 overflow-auto p-4 sm:p-6 flux-scroll">
         {baseline.loading && (
-          <div className="flux-compare-empty">正在读取对比基准…</div>
+          <div className="flux-compare-empty">{t('正在读取对比基准…', 'Loading baseline…')}</div>
         )}
 
         {!baseline.loading && baseline.error && (
@@ -164,19 +170,19 @@ export function CompareView({
 
         {canDiff && tooLarge && (
           <div className="flux-compare-error" role="alert">
-            文档行数超过对比保护上限，已降级跳过实时差异渲染，请缩小文件范围后重试。
+            {t('文档行数超过对比保护上限，已降级跳过实时差异渲染，请缩小文件范围后重试。', 'Document exceeds line limit for live diff rendering.')}
           </div>
         )}
 
         {canDiff && !tooLarge && hunks.length === 0 && (
-          <div className="flux-compare-empty">与「{baseline.label}」相比没有差异</div>
+          <div className="flux-compare-empty">{t(`与「${baseline.label}」相比没有差异`, `No differences compared with "${baseline.label}"`)}</div>
         )}
 
         {canDiff && !tooLarge && hunks.length > 0 && diffLayout === 'split' && (
           <div className="flux-diff-frame">
             <div className="flux-diff-split-header">
-              <div className="px-3 py-1.5 truncate">当前文档</div>
-              <div className="px-1 py-1.5 text-center">操作</div>
+              <div className="px-3 py-1.5 truncate">{t('当前文档', 'Current Document')}</div>
+              <div className="px-1 py-1.5 text-center">{t('操作', 'Action')}</div>
               <div className="px-3 py-1.5 truncate">{baseline.label}</div>
             </div>
             <div className="flux-diff-mono">
@@ -184,7 +190,7 @@ export function CompareView({
                 if (row.kind === 'collapse') {
                   return (
                     <div key={`col-${idx}`} className="flux-diff-collapse">
-                      已折叠 {row.collapsedCount} 行未修改内容
+                      {t(`已折叠 ${row.collapsedCount} 行未修改内容`, `${row.collapsedCount} unchanged lines collapsed`)}
                     </div>
                   )
                 }
@@ -208,19 +214,19 @@ export function CompareView({
                           <button
                             type="button"
                             className="flux-diff-revert-btn"
-                            title="用右侧基准还原左侧当前文档"
+                            title={t('用右侧基准还原左侧当前文档', 'Revert current document hunk from baseline')}
                             onClick={() => onRevertHunk(hunk)}
                           >
-                            ← 还原
+                            {t('← 还原', '← Revert')}
                           </button>
                           {canWriteRight && (
                             <button
                               type="button"
                               className="flux-diff-revert-btn"
-                              title="将当前文档此块写入对比文件"
+                              title={t('将当前文档此块写入对比文件', 'Write this hunk to target file')}
                               onClick={() => void onApplyToBaseline?.(hunk)}
                             >
-                              → 写入
+                              {t('→ 写入', '→ Write')}
                             </button>
                           )}
                         </div>
@@ -248,7 +254,7 @@ export function CompareView({
                 if (row.kind === 'collapse') {
                   return (
                     <div key={`col-${idx}`} className="flux-diff-collapse">
-                      已折叠 {row.collapsedCount} 行未修改内容
+                      {t(`已折叠 ${row.collapsedCount} 行未修改内容`, `${row.collapsedCount} unchanged lines collapsed`)}
                     </div>
                   )
                 }

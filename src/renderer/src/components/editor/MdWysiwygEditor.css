@@ -78,28 +78,41 @@
 
 .flux-milkdown-editor .milkdown-table-block {
   position: relative;
+  width: 100%;
+  max-width: 100%;
   margin: 15px 0;
-  padding: 6px 0 0 12px;
+  padding: 0;
+  box-sizing: border-box;
 }
 
 .flux-milkdown-editor .milkdown-table-block .table-wrapper {
   position: relative;
-  overflow: auto;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  box-sizing: border-box;
 }
 
 .flux-milkdown-editor .milkdown-table-block table.children {
   width: 100%;
-  min-width: 360px;
+  min-width: 100%;
+  max-width: 100%;
   border-collapse: collapse;
-  table-layout: auto;
+  table-layout: fixed;
+  box-sizing: border-box;
 }
 
 .flux-milkdown-editor .milkdown-table-block th,
 .flux-milkdown-editor .milkdown-table-block td {
-  min-width: 88px;
-  padding: 8px 10px;
+  min-width: 0;
+  padding: 8px 12px;
   border: 1px solid var(--markdown-table-border);
   vertical-align: top;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  box-sizing: border-box;
 }
 
 .flux-milkdown-editor .milkdown-table-block th {

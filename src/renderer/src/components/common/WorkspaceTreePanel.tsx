@@ -6,6 +6,7 @@ import { openNewWindow } from '../../utils/windowActions'
 import { useRevisionStore } from '../../stores/revisionStore'
 import { editorRouteForPath } from '../../registry/editorRoute'
 import { MacFileIcon, MacFolderIcon } from './MacFileIcons'
+import { useT } from '../../utils/i18n'
 
 function fileBasename(filePath: string): string {
   return filePath.split(/[/\\]/).pop() ?? filePath
@@ -62,6 +63,7 @@ function WorkspaceNodes({
   onContextFile: (path: string, x: number, y: number) => void
   onCompareFile?: (path: string) => void
 }) {
+  const { t } = useT()
   return (
     <div className="flex flex-col gap-[2px]">
       {nodes.map((node) => {
@@ -104,9 +106,9 @@ function WorkspaceNodes({
                   }}
                   className="opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity shrink-0 px-1.5 py-0.5 rounded text-xs cursor-pointer border-0 bg-transparent"
                   style={{ color: 'var(--accent)' }}
-                  title={`将 ${node.name} 设为对比基准`}
+                  title={t(`将 ${node.name} 设为对比基准`, `Compare with ${node.name}`)}
                 >
-                  对比
+                  {t('对比', 'Compare')}
                 </button>
               )}
             </div>
@@ -160,6 +162,7 @@ export function WorkspaceTreePanel({
   currentFile,
   onOpenFile,
 }: WorkspaceTreePanelProps) {
+  const { t } = useT()
   const [tree, setTree] = useState<WorkspaceFsNode[]>([])
   const seenPaths = useRef(new Set<string>())
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
@@ -249,15 +252,15 @@ export function WorkspaceTreePanel({
   }, [currentFile])
 
   if (!workspaceRoot) {
-    return <p className="text-app-xs text-[var(--text-hint)] px-1">未打开文件夹</p>
+    return <p className="text-app-xs text-[var(--text-hint)] px-1">{t('未打开文件夹', 'No folder open')}</p>
   }
 
   if (scanStatus === 'error') {
-    return <p className="text-app-xs text-[var(--text-hint)] px-1">{scanError ?? '工作区扫描失败'}</p>
+    return <p className="text-app-xs text-[var(--danger)] px-1">{scanError ?? t('工作区扫描失败', 'Workspace scan failed')}</p>
   }
 
   if (tree.length === 0) {
-    return <p className="text-app-xs text-[var(--text-hint)] px-1">{scanStatus === 'scanning' ? '正在扫描文件夹…' : '该文件夹下没有可显示的文件'}</p>
+    return <p className="text-app-xs text-[var(--text-hint)] px-1">{scanStatus === 'scanning' ? t('正在扫描文件夹…', 'Scanning folder…') : t('该文件夹下没有可显示的文件', 'No displayable files in this folder')}</p>
   }
 
   return (
@@ -273,15 +276,15 @@ export function WorkspaceTreePanel({
         onCompareFile={canCompareActiveDocument ? handleCompareFile : undefined}
       />
       {contextFile && <div style={{ position: 'fixed', left: contextFile.x, top: contextFile.y, zIndex: 200 }} className="flux-rounded-popover" role="menu">
-        <button type="button" role="menuitem" className="flux-rounded-popover-item" onClick={() => { const filePath = contextFile.path; setContextFile(null); void openNewWindow(filePath) }}>在新窗口打开</button>
+        <button type="button" role="menuitem" className="flux-rounded-popover-item" onClick={() => { const filePath = contextFile.path; setContextFile(null); void openNewWindow(filePath) }}>{t('在新窗口打开', 'Open in New Window')}</button>
         {canCompareActiveDocument &&
           contextFile.path !== currentFile &&
           editorRouteForPath(contextFile.path) !== 'log' &&
           isSameFileType(currentFile, contextFile.path) && (
-          <button type="button" role="menuitem" className="flux-rounded-popover-item" onClick={() => { const filePath = contextFile.path; setContextFile(null); void handleCompareFile(filePath) }}>与当前文档对比</button>
+          <button type="button" role="menuitem" className="flux-rounded-popover-item" onClick={() => { const filePath = contextFile.path; setContextFile(null); void handleCompareFile(filePath) }}>{t('与当前文档对比', 'Compare with Current Document')}</button>
         )}
       </div>}
-      {scanStatus === 'scanning' && <p className="text-app-xs text-[var(--text-hint)] px-1 pt-1">正在扫描…</p>}
+      {scanStatus === 'scanning' && <p className="text-app-xs text-[var(--text-hint)] px-1 pt-1">{t('正在扫描…', 'Scanning…')}</p>}
     </>
   )
 }

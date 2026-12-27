@@ -690,7 +690,7 @@ describe('useFileStore', () => {
       expect(mockReadText).toHaveBeenCalledTimes(3)
     })
 
-    it('evicts only the oldest clean inactive sessions when the cache exceeds eight documents', async () => {
+    it('evicts only the oldest clean inactive sessions when the cache exceeds five documents', async () => {
       const documentSessions = Object.fromEntries(Array.from({ length: 10 }, (_, index) => {
         const filePath = `/cached-${index}.md`
         return [filePath, {
@@ -720,7 +720,7 @@ describe('useFileStore', () => {
       const sessions = useEditorStore.getState().documentSessions
       expect(sessions['/cached-0.md']).toBeDefined()
       expect(sessions['/cached-1.md']).toBeUndefined()
-      expect(Object.keys(sessions)).toHaveLength(10)
+      expect(Object.keys(sessions)).toHaveLength(7)
       expect(sessions['/active.md']?.draft).toBe('content')
     })
   })

@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import type { ToolCallEntry } from '../../stores/chatStore'
 import type { PreviewChangeData } from '../../hooks/useEditorChatBridge'
+import { useT } from '../../utils/i18n'
 
 interface ToolCallCardProps {
   toolCall: ToolCallEntry
@@ -16,11 +17,18 @@ interface WriteEdit {
 }
 
 /** Readable labels for built-in tool names */
-const TOOL_LABELS: Record<string, string> = {
+const TOOL_LABELS_ZH: Record<string, string> = {
   read_file: '读取文件',
   write_file: '写入文件',
   search_content: '搜索内容',
   get_file_info: '获取文件信息',
+}
+
+const TOOL_LABELS_EN: Record<string, string> = {
+  read_file: 'Read File',
+  write_file: 'Write File',
+  search_content: 'Search Content',
+  get_file_info: 'File Info',
 }
 
 function getWritePlanMeta(input: unknown, previewMeta?: PreviewChangeData): {
@@ -87,27 +95,34 @@ function getWritePlanMeta(input: unknown, previewMeta?: PreviewChangeData): {
   return meta
 }
 
-function summarizeToolCall(toolCall: ToolCallEntry, outputText: string): string {
-  if (!outputText) return '执行中...'
+function summarizeToolCall(
+  toolCall: ToolCallEntry,
+  outputText: string,
+  t: (zh: string, en: string) => string,
+): string {
+  if (!outputText) return t('执行中...', 'Running...')
 
   if (toolCall.name === 'read_file') {
     const lineCount = outputText.split('\n').length
     const charCount = outputText.length
-    return `已读取 ${lineCount} 行，${charCount} 字符`
+    return t(`已读取 ${lineCount} 行，${charCount} 字符`, `Read ${lineCount} lines, ${charCount} chars`)
   }
 
-  return toolCall.isError ? '执行失败' : '执行完成'
+  return toolCall.isError ? t('执行失败', 'Failed') : t('执行完成', 'Done')
 }
 
-function baseName(filePath?: string): string {
-  if (!filePath) return '未命名文件'
+function baseName(filePath: string | undefined, fallback: string): string {
+  if (!filePath) return fallback
   return filePath.split(/[/\\]/).pop() || filePath
 }
 
-function renderWriteDiffBlocks(writePlan: ReturnType<typeof getWritePlanMeta>) {
+function renderWriteDiffBlocks(
+  writePlan: ReturnType<typeof getWritePlanMeta>,
+  t: (zh: string, en: string) => string,
+) {
   if (writePlan.edits.length === 0) {
     return (
-      <div className="tool-call-diff-block tool-call-diff-block--add">未提供可预览的补丁内容。</div>
+      <div className="tool-call-diff-block tool-call-diff-block--add">{t('未提供可预览的补丁内容。', 'No diff preview available.')}</div>
     )
   }
 
@@ -119,13 +134,14 @@ function renderWriteDiffBlocks(writePlan: ReturnType<typeof getWritePlanMeta>) {
         </div>
       ) : null}
       <div className="tool-call-diff-block tool-call-diff-block--add">
-        {edit.newText || '(空文本，表示仅删除)'}
+        {edit.newText || t('(空文本，表示仅删除)', '(empty — deletion only)')}
       </div>
     </div>
   ))
 }
 
 export function ToolCallCard({ toolCall, previewMeta, onApplyChange, onRejectChange }: ToolCallCardProps) {
+  const { t, language } = useT()
   const contentRef = useRef<HTMLDivElement>(null)
   const [contentHeight, setContentHeight] = useState(0)
   const [pendingAction, setPendingAction] = useState<'apply' | 'reject' | null>(null)
@@ -142,7 +158,7 @@ export function ToolCallCard({ toolCall, previewMeta, onApplyChange, onRejectCha
     toolCall.name === 'read_file' ||
     outputText.length > 280
 
-  const outputSummary = summarizeToolCall(toolCall, outputText)
+  const outputSummary = summarizeToolCall(toolCall, outputText, t)
   const isReadOrWrite = toolCall.name === 'read_file' || toolCall.name === 'write_file'
   const isWriteCard = toolCall.name === 'write_file'
   const showInlineWriteActions = isWriteCard && !toolCall.isError && Boolean(onApplyChange)
@@ -165,7 +181,7 @@ export function ToolCallCard({ toolCall, previewMeta, onApplyChange, onRejectCha
     }
   }, [toolCall.output])
 
-  const label = TOOL_LABELS[toolCall.name] ?? toolCall.name
+  const label = (language === 'en' ? TOOL_LABELS_EN : TOOL_LABELS_ZH)[toolCall.name] ?? toolCall.name
 
   // Format input for display
   let inputPreview = ''
@@ -207,7 +223,7 @@ export function ToolCallCard({ toolCall, previewMeta, onApplyChange, onRejectCha
         <span className="tool-call-label">{label}</span>
         {toolCall.name === 'write_file' && writePlan && (
           <span className="tool-call-preview">
-            {`${baseName(writePlan.filePath)}  +${writePlan.addedLines}  -${writePlan.deletedLines}`}
+            {`${baseName(writePlan.filePath, t('未命名文件', 'Untitled'))}  +${writePlan.addedLines}  -${writePlan.deletedLines}`}
           </span>
         )}
         {!isReadOrWrite && inputPreview && (
@@ -240,12 +256,12 @@ export function ToolCallCard({ toolCall, previewMeta, onApplyChange, onRejectCha
                 setPendingAction('reject')
                 const res = await onRejectChange(toolCall.id)
                 if (!res.success) {
-                  setActionError(res.error ?? '撤销失败')
+                  setActionError(res.error ?? t('撤销失败', 'Revert failed'))
                   setPendingAction(null)
                 }
               }}
             >
-              {pendingAction === 'reject' ? '撤销中...' : '撤销'}
+              {pendingAction === 'reject' ? t('撤销中...', 'Reverting...') : t('撤销', 'Revert')}
             </button>
             <button
               type="button"
@@ -258,12 +274,12 @@ export function ToolCallCard({ toolCall, previewMeta, onApplyChange, onRejectCha
                 setPendingAction('apply')
                 const res = await onApplyChange(toolCall.id)
                 if (!res.success) {
-                  setActionError(res.error ?? '确认写入失败')
+                  setActionError(res.error ?? t('确认写入失败', 'Apply failed'))
                   setPendingAction(null)
                 }
               }}
             >
-              {pendingAction === 'apply' ? '保留中...' : '保留'}
+              {pendingAction === 'apply' ? t('保留中...', 'Applying...') : t('保留', 'Keep')}
             </button>
           </span>
         )}
@@ -280,16 +296,16 @@ export function ToolCallCard({ toolCall, previewMeta, onApplyChange, onRejectCha
         <div ref={contentRef} className="tool-call-body-inner">
           {toolCall.name === 'write_file' && writePlan && (
             <div className="tool-call-section">
-              <span className="tool-call-section-label">{writePlan.filePath ?? '文件修改预览'}</span>
+              <span className="tool-call-section-label">{writePlan.filePath ?? t('文件修改预览', 'File Change Preview')}</span>
               <div className="tool-call-diff-list flux-scroll">
-                {renderWriteDiffBlocks(writePlan)}
+                {renderWriteDiffBlocks(writePlan, t)}
               </div>
             </div>
           )}
 
           {!isReadOrWrite && (
             <div className="tool-call-section">
-              <span className="tool-call-section-label">输入</span>
+              <span className="tool-call-section-label">{t('输入', 'Input')}</span>
               <pre className="tool-call-pre flux-scroll">
                 {typeof toolCall.input === 'string'
                   ? toolCall.input
@@ -303,7 +319,7 @@ export function ToolCallCard({ toolCall, previewMeta, onApplyChange, onRejectCha
             <div className="tool-call-section">
               {!isReadOrWrite && (
                 <span className="tool-call-section-label">
-                  {toolCall.isError ? '错误' : '输出'}
+                  {toolCall.isError ? t('错误', 'Error') : t('输出', 'Output')}
                 </span>
               )}
               <pre

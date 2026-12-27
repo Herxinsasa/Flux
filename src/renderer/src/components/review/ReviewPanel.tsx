@@ -6,6 +6,7 @@ import { normalizeDocumentPath, useEditorStore } from '../../stores/editorStore'
 import { useReviewStore } from '../../stores/reviewStore'
 import { useAiActionStore } from '../../stores/aiActionStore'
 import { FluxToast, type FluxToastState } from '../common/FluxToast'
+import { useT } from '../../utils/i18n'
 
 const CATEGORY_LABEL = { logic: '逻辑', ambiguity: '歧义', format: '格式', language: '语言' } as const
 const SEVERITY_LABEL = { info: '提示', warning: '注意', error: '严重' } as const
@@ -101,6 +102,7 @@ function ReviewItem({ comment, filePath, content }: { comment: ReviewComment; fi
 }
 
 export function ReviewPanel() {
+  const { t } = useT()
   const filePath = useFileStore((state) => state.currentFile)
   const content = useEditorStore((state) => state.content)
   const filter = useReviewStore((state) => state.filter)
@@ -133,17 +135,17 @@ export function ReviewPanel() {
     if (!activeCommentId) return
     document.querySelector<HTMLElement>(`[data-review-comment-id="${CSS.escape(activeCommentId)}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [activeCommentId])
-  return <aside className="review-panel" aria-label="批注侧栏">
-    <header><strong>批注 {reviewDocument?.sidecar.comments.length ?? 0}</strong><div><button type="button" title="AI 审阅暂未开放" disabled onClick={runAiReview}><Sparkles size={15} /></button><button type="button" title="导出批注" onClick={() => setExportOpen((value) => !value)}><Download size={15} /></button><button type="button" title="关闭批注" onClick={() => useReviewStore.getState().closePanel()}><X size={15} /></button></div></header>
-    <div className="review-filter"><button type="button" aria-pressed={filter === 'open'} onClick={() => useReviewStore.getState().setFilter('open')}>未解决</button><button type="button" aria-pressed={filter === 'all'} onClick={() => useReviewStore.getState().setFilter('all')}>全部</button></div>
+  return <aside className="review-panel" aria-label={t('批注侧栏', 'Comments')}>
+    <header><strong>{t('批注', 'Comments')} {reviewDocument?.sidecar.comments.length ?? 0}</strong><div><button type="button" title={t('AI 审阅暂未开放', 'AI Review unavailable')} disabled onClick={runAiReview}><Sparkles size={15} /></button><button type="button" title={t('导出批注', 'Export comments')} onClick={() => setExportOpen((value) => !value)}><Download size={15} /></button><button type="button" title={t('关闭批注', 'Close comments')} onClick={() => useReviewStore.getState().closePanel()}><X size={15} /></button></div></header>
+    <div className="review-filter"><button type="button" aria-pressed={filter === 'open'} onClick={() => useReviewStore.getState().setFilter('open')}>{t('未解决', 'Open')}</button><button type="button" aria-pressed={filter === 'all'} onClick={() => useReviewStore.getState().setFilter('all')}>{t('全部', 'All')}</button></div>
     {exportOpen && <div className="review-export-form">
-      <label>格式<select value={format} onChange={(event) => setFormat(event.target.value as ReviewExportFormat)}><option value="markdown">Markdown</option><option value="html">HTML</option></select></label>
-      <label>呈现<select value={presentation} disabled={format === 'html'} onChange={(event) => setPresentation(event.target.value as ReviewExportPresentation)}><option value="footnotes">脚注式</option><option value="end-list">文末清单</option></select></label>
-      <label>范围<select value={scope} onChange={(event) => setScope(event.target.value as ReviewExportScope)}><option value="all">全部</option><option value="open">未解决</option></select></label>
-      <button type="button" disabled={exporting} onClick={() => void exportReview()}>{exporting ? '导出中…' : '导出'}</button>
+      <label>{t('格式', 'Format')}<select value={format} onChange={(event) => setFormat(event.target.value as ReviewExportFormat)}><option value="markdown">Markdown</option><option value="html">HTML</option></select></label>
+      <label>{t('呈现', 'Layout')}<select value={presentation} disabled={format === 'html'} onChange={(event) => setPresentation(event.target.value as ReviewExportPresentation)}><option value="footnotes">{t('脚注式', 'Footnotes')}</option><option value="end-list">{t('文末清单', 'End List')}</option></select></label>
+      <label>{t('范围', 'Scope')}<select value={scope} onChange={(event) => setScope(event.target.value as ReviewExportScope)}><option value="all">{t('全部', 'All')}</option><option value="open">{t('未解决', 'Open')}</option></select></label>
+      <button type="button" disabled={exporting} onClick={() => void exportReview()}>{exporting ? t('导出中…', 'Exporting…') : t('导出', 'Export')}</button>
     </div>}
     {exportToast && <FluxToast toast={exportToast} onDismiss={() => setExportToast(null)} />}
     {reviewDocument?.error && <div className="review-error">{reviewDocument.error}</div>}
-    <div className="review-list flux-scroll">{!filePath ? <p className="review-empty">未打开文档</p> : reviewDocument?.loading ? <p className="review-empty">正在加载批注…</p> : comments.length === 0 ? <p className="review-empty">暂无批注</p> : comments.map((comment) => <ReviewItem key={comment.id} comment={comment} filePath={filePath} content={content} />)}</div>
+    <div className="review-list flux-scroll">{!filePath ? <p className="review-empty">{t('未打开文档', 'No document open')}</p> : reviewDocument?.loading ? <p className="review-empty">{t('正在加载批注…', 'Loading comments…')}</p> : comments.length === 0 ? <p className="review-empty">{t('暂无批注', 'No comments')}</p> : comments.map((comment) => <ReviewItem key={comment.id} comment={comment} filePath={filePath} content={content} />)}</div>
   </aside>
 }

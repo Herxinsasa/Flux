@@ -1,5 +1,5 @@
 import { Zap, Settings } from 'lucide-react'
-import { useSettingsStore } from '../../stores/settingsStore'
+import { useT } from '../../utils/i18n'
 import { FileTree } from '../common/FileTree'
 
 interface SidebarProps {
@@ -8,6 +8,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ onNavigateToSettings, onNavigateToSkills }: SidebarProps) {
+  const { t } = useT()
   return (
     <aside className="bg-[var(--bg-panel)] flex flex-col shrink-0 w-full h-full min-h-0 min-w-0">
       {/* Header — matches Pencil: "Flux" title + icon buttons */}
@@ -29,13 +30,13 @@ export function Sidebar({ onNavigateToSettings, onNavigateToSkills }: SidebarPro
               type="button"
               onClick={onNavigateToSkills}
               className="sidebar-toolbar-btn"
-              title="Skill 管理"
+              title={t('Skill 管理', 'Skills')}
             >
               <Zap size={14} strokeWidth={1.75} aria-hidden />
             </button>
           )}
           {onNavigateToSettings && (
-            <button type="button" onClick={onNavigateToSettings} className="sidebar-toolbar-btn" title="设置">
+            <button type="button" onClick={onNavigateToSettings} className="sidebar-toolbar-btn" title={t('设置', 'Settings')}>
               <Settings size={14} strokeWidth={1.75} aria-hidden />
             </button>
           )}

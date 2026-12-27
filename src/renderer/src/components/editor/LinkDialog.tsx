@@ -4,6 +4,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
+import { useT } from '../../utils/i18n'
 
 export interface LinkDialogValue {
   href: string
@@ -33,6 +34,7 @@ export function LinkDialog({
   submitError = '',
   onClearSubmitError,
 }: LinkDialogProps) {
+  const { t } = useT()
   const [href, setHref] = useState(initialHref)
   const [text, setText] = useState(initialText)
   const [error, setError] = useState('')
@@ -60,7 +62,7 @@ export function LinkDialog({
       return
     }
     if (!nextText) {
-      setError('请输入显示文本')
+      setError(t('请输入显示文本', 'Please enter display text'))
       return
     }
     onSubmit({ href: nextHref, text: nextText })
@@ -95,17 +97,17 @@ export function LinkDialog({
         className="flux-link-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label={mode === 'edit' ? '编辑链接' : '插入链接'}
+        aria-label={mode === 'edit' ? t('编辑链接', 'Edit Link') : t('插入链接', 'Insert Link')}
         onMouseDown={(event) => event.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
-        <h2>{mode === 'edit' ? '编辑链接' : '插入链接'}</h2>
+        <h2>{mode === 'edit' ? t('编辑链接', 'Edit Link') : t('插入链接', 'Insert Link')}</h2>
         <label>
-          链接地址
+          {t('链接地址', 'URL')}
           <input
             ref={hrefRef}
             value={href}
-            placeholder="https://example.com 或 ./file.md"
+            placeholder={t('https://example.com 或 ./file.md', 'https://example.com or ./file.md')}
             onChange={(event) => {
               setHref(event.target.value)
               setError('')
@@ -114,10 +116,10 @@ export function LinkDialog({
           />
         </label>
         <label>
-          显示文本
+          {t('显示文本', 'Display Text')}
           <input
             value={text}
-            placeholder="链接文本"
+            placeholder={t('链接文本', 'Link text')}
             onChange={(event) => {
               setText(event.target.value)
               setError('')
@@ -132,10 +134,10 @@ export function LinkDialog({
         )}
         <div className="flux-link-dialog-actions">
           <button type="button" onClick={onCancel}>
-            取消
+            {t('取消', 'Cancel')}
           </button>
           <button type="button" className="primary" onClick={submit}>
-            确定
+            {t('确定', 'OK')}
           </button>
         </div>
       </div>

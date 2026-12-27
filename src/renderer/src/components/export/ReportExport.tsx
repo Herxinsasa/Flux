@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useFileStore } from '../../stores/fileStore'
+import { useT } from '../../utils/i18n'
 
 interface ReportExportProps {
   /** The markdown content to export */
@@ -13,8 +14,10 @@ interface ReportExportProps {
 export function ReportExport({
   content,
   defaultName = 'analysis-report.md',
-  buttonLabel = '导出报告',
+  buttonLabel,
 }: ReportExportProps) {
+  const { t } = useT()
+  const resolvedLabel = buttonLabel ?? t('导出报告', 'Export Report')
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [savedPath, setSavedPath] = useState<string | null>(null)
 
@@ -60,7 +63,7 @@ export function ReportExport({
           <path d="M20 6L9 17l-5-5" />
         </svg>
         <span>
-          报告已保存至 {savedPath}
+          {t('报告已保存至', 'Report saved to')} {savedPath}
         </span>
       </div>
     )
@@ -87,7 +90,7 @@ export function ReportExport({
           <polyline points="7 10 12 15 17 10" />
           <line x1="12" y1="15" x2="12" y2="3" />
         </svg>
-        {status === 'saving' ? '导出中...' : buttonLabel}
+        {status === 'saving' ? t('导出中...', 'Exporting...') : resolvedLabel}
       </button>
     </div>
   )

@@ -202,6 +202,7 @@
   font-weight: 400;
   line-height: 1.75;
   letter-spacing: 0.012em;
+  font-variant-numeric: tabular-nums;
   text-rendering: optimizeLegibility;
 }
 
@@ -2949,6 +2950,7 @@ svg.lucide {
   font-family: var(--font-ui);
   font-size: 1em;
   line-height: 1.7;
+  font-variant-numeric: tabular-nums;
 }
 
 .flux-wysiwyg-scroll {
@@ -3368,21 +3370,43 @@ svg.lucide {
   color: #244f9e;
 }
 
-.flux-milkdown-root .ProseMirror table {
+.flux-milkdown-root .milkdown-table-block {
   width: 100%;
   max-width: 100%;
   margin: 12px 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.flux-milkdown-root .milkdown-table-block .table-wrapper,
+.flux-milkdown-root .ProseMirror .tableWrapper {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  overflow-x: auto;
+}
+
+.flux-milkdown-root .ProseMirror table {
+  width: 100% !important;
+  min-width: 100%;
+  max-width: 100%;
+  margin: 0;
   border-collapse: collapse;
   table-layout: fixed;
+  box-sizing: border-box;
 }
 
 .flux-milkdown-root .ProseMirror th,
 .flux-milkdown-root .ProseMirror td {
+  min-width: 0 !important;
   padding: 8px 12px;
   overflow-wrap: anywhere;
   border: 1px solid var(--markdown-table-border);
   text-align: left;
   word-break: break-word;
+  box-sizing: border-box;
 }
 
 .flux-milkdown-root .ProseMirror th {

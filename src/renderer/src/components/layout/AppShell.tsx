@@ -88,7 +88,17 @@ export function AppShell() {
   const currentFile = useFileStore((s) => s.currentFile)
   const editorContent = useEditorStore((s) => s.content)
   const activeDocumentPath = useEditorStore((s) => s.activeDocumentPath)
+  const isDirty = useEditorStore((s) => s.isDirty)
   const editorHydrationEpoch = useEditorStore((s) => s.editorHydrationEpoch)
+
+  useEffect(() => {
+    const fileName = currentFile ? currentFile.split(/[/\\]/).pop() : null
+    if (fileName) {
+      document.title = isDirty ? `● ${fileName}` : fileName
+    } else {
+      document.title = 'Flux'
+    }
+  }, [currentFile, isDirty])
   const reviewOpen = useReviewStore((s) => s.panelOpen)
   const reviewWidth = useReviewStore((s) => s.panelWidth)
   const reviewCount = useReviewStore((s) => {
@@ -154,10 +164,6 @@ export function AppShell() {
       setIdleWarm(true)
       void import('../../registry/EditorRouter')
       void import('../chat/ChatPanel')
-      void import('../settings/SettingsView')
-      void import('../skill/SkillPanel')
-      void import('../help/HelpView')
-      void import('../review/ReviewPanel')
     }
     if (typeof win.requestIdleCallback === 'function') {
       const id = win.requestIdleCallback(warm, { timeout: 1200 })

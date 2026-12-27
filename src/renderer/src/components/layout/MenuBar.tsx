@@ -10,6 +10,7 @@ import { flushPendingEditorDraft } from '../../utils/editorDraftBuffer'
 import { defaultExportFilename, documentTitleFromPath, preparePdfHtml } from '../../utils/pdfExport'
 import { FluxToast, type FluxToastState } from '../common/FluxToast'
 import { MacFileIcon, MacFolderIcon } from '../common/MacFileIcons'
+import { useT } from '../../utils/i18n'
 
 type TopMenu = 'file' | 'edit' | 'paragraph' | 'view' | 'help' | null
 type FileSubmenu = 'recent' | 'export' | null
@@ -32,6 +33,7 @@ interface MenuBarProps {
 }
 
 export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout }: MenuBarProps) {
+  const { t } = useT()
   const [open, setOpen] = useState<TopMenu>(null)
   const [fileSubmenu, setFileSubmenu] = useState<FileSubmenu>(null)
   const [recentItems, setRecentItems] = useState<RecentItemData[]>([])
@@ -114,7 +116,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
     const editorState = useEditorStore.getState()
     if (editorState.mode !== 'markdown') return
     const currentFile = useFileStore.getState().currentFile
-    const label = format === 'pdf' ? 'PDF' : format === 'html' ? 'HTML' : 'PNG 图片'
+    const label = format === 'pdf' ? 'PDF' : format === 'html' ? 'HTML' : t('PNG 图片', 'PNG Image')
     try {
       const prepared = await preparePdfHtml(editorState.content, currentFile)
       const exporter = window.electronAPI.export[format]
@@ -126,34 +128,34 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
         warnings: prepared.warnings,
       })
       if (!response.success) {
-        setToast({ message: response.error ?? `${label} 导出失败`, variant: 'error' })
+        setToast({ message: response.error ?? t(`${label} 导出失败`, `Failed to export ${label}`), variant: 'error' })
         return
       }
       if (response.data?.cancelled || !response.data?.filePath) return
       const warnings = response.data.warnings ?? prepared.warnings
       if (warnings.length > 0) {
-        setToast({ message: `已导出 ${label}（含 ${warnings.length} 条提示）`, variant: 'warn' })
+        setToast({ message: t(`已导出 ${label}（含 ${warnings.length} 条提示）`, `Exported ${label} (${warnings.length} notices)`), variant: 'warn' })
       } else {
-        setToast({ message: `${label} 已导出`, variant: 'success' })
+        setToast({ message: t(`${label} 已导出`, `Exported ${label}`), variant: 'success' })
       }
     } catch (err) {
-      setToast({ message: err instanceof Error ? err.message : `${label} 导出失败`, variant: 'error' })
+      setToast({ message: err instanceof Error ? err.message : t(`${label} 导出失败`, `Failed to export ${label}`), variant: 'error' })
     }
-  }, [close])
+  }, [close, t])
 
   const handleClearRecent = useCallback(async () => {
     try {
       const res = await window.electronAPI?.recent?.clear?.()
       if (res && !res.success) {
-        setToast({ message: res.error ?? '清除最近记录失败', variant: 'error' })
+        setToast({ message: res.error ?? t('清除最近记录失败', 'Failed to clear recent items'), variant: 'error' })
         return
       }
       setRecentItems([])
-      setToast({ message: '已清除最近记录', variant: 'success' })
+      setToast({ message: t('已清除最近记录', 'Recent items cleared'), variant: 'success' })
     } catch {
-      setToast({ message: '清除最近记录失败', variant: 'error' })
+      setToast({ message: t('清除最近记录失败', 'Failed to clear recent items'), variant: 'error' })
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     if (!open) {
@@ -196,7 +198,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
             if (next === 'file') void refreshRecent()
           }}
         >
-          文件
+          {t('文件', 'File')}
         </button>
         {open === 'file' && (
           <div
@@ -211,7 +213,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                 void useFileStore.getState().createFile()
               }}
             >
-              <span>新建文件</span>
+              <span>{t('新建文件', 'New File')}</span>
             </button>
             <button
               type="button"
@@ -222,7 +224,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                 void openNewWindow()
               }}
             >
-              <span>新建窗口</span>
+              <span>{t('新建窗口', 'New Window')}</span>
               <span className="text-[var(--text-hint)] text-[11px]">Ctrl+Shift+N</span>
             </button>
 
@@ -237,7 +239,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                 void useFileStore.getState().openFile()
               }}
             >
-              <span>打开文件…</span>
+              <span>{t('打开文件…', 'Open File…')}</span>
               <span className="text-[var(--text-hint)] text-[11px]">Ctrl+O</span>
             </button>
             <button
@@ -249,7 +251,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                 void useFileStore.getState().openFolder()
               }}
             >
-              <span>打开文件夹…</span>
+              <span>{t('打开文件夹…', 'Open Folder…')}</span>
             </button>
             <div
               className="relative"
@@ -266,7 +268,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                   void refreshRecent()
                 }}
               >
-                <span>打开最近文档</span>
+                <span>{t('打开最近文档', 'Open Recent')}</span>
                 <ChevronRight size={14} className="text-[var(--text-hint)] shrink-0" />
               </button>
               {fileSubmenu === 'recent' && (
@@ -274,12 +276,12 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                   className="absolute left-full top-0 ml-1 py-1 min-w-[260px] max-w-[340px] max-h-[380px] overflow-y-auto flux-scroll rounded-[var(--radius-sm)] border border-[var(--border-visible)] bg-[var(--bg-card)] shadow-lg z-[210]"
                 >
                   {recentFiles.length === 0 && recentFolders.length === 0 ? (
-                    <div className="px-3 py-2 text-app-xs text-[var(--text-hint)]">暂无最近记录</div>
+                    <div className="px-3 py-2 text-app-xs text-[var(--text-hint)]">{t('暂无最近记录', 'No recent items')}</div>
                   ) : (
                     <>
                       {recentFiles.length > 0 && (
                         <div>
-                          <div className="px-3 py-1 text-[11px] font-medium text-[var(--text-hint)]">最近文档</div>
+                          <div className="px-3 py-1 text-[11px] font-medium text-[var(--text-hint)]">{t('最近文档', 'Recent Files')}</div>
                           {recentFiles.map((item) => (
                             <button
                               key={`file:${item.path}`}
@@ -303,7 +305,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                       )}
                       {recentFolders.length > 0 && (
                         <div>
-                          <div className="px-3 py-1 text-[11px] font-medium text-[var(--text-hint)]">最近工作区</div>
+                          <div className="px-3 py-1 text-[11px] font-medium text-[var(--text-hint)]">{t('最近工作区', 'Recent Folders')}</div>
                           {recentFolders.map((item) => (
                             <button
                               key={`folder:${item.path}`}
@@ -333,7 +335,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                       void handleClearRecent()
                     }}
                   >
-                    <span>清除最近记录</span>
+                    <span>{t('清除最近记录', 'Clear Recent')}</span>
                   </button>
                 </div>
               )}
@@ -351,7 +353,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                 void saveActiveDocument()
               }}
             >
-              <span>保存</span>
+              <span>{t('保存', 'Save')}</span>
               <span className="text-[var(--text-hint)] text-[11px]">Ctrl+S</span>
             </button>
             <button
@@ -364,7 +366,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                 void saveActiveDocumentAs()
               }}
             >
-              <span>另存为…</span>
+              <span>{t('另存为…', 'Save As…')}</span>
               <span className="text-[var(--text-hint)] text-[11px]">Ctrl+Shift+S</span>
             </button>
 
@@ -384,7 +386,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                   if (markdownMode) setFileSubmenu((prev) => (prev === 'export' ? null : 'export'))
                 }}
               >
-                <span>导出</span>
+                <span>{t('导出', 'Export')}</span>
                 <ChevronRight size={14} className="text-[var(--text-hint)] shrink-0" />
               </button>
               {fileSubmenu === 'export' && markdownMode && (
@@ -416,7 +418,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                       void handleExport('png')
                     }}
                   >
-                    <span>图片 (PNG)…</span>
+                    <span>{t('图片 (PNG)…', 'Image (PNG)…')}</span>
                   </button>
                 </div>
               )}
@@ -432,7 +434,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
           onMouseDown={captureCurrentEditable}
           onClick={() => setOpen(open === 'edit' ? null : 'edit')}
         >
-          编辑
+          {t('编辑', 'Edit')}
         </button>
         {open === 'edit' && (
           <div className="absolute left-0 top-full mt-0.5 py-1 min-w-[200px] rounded-[var(--radius-sm)] border border-[var(--border-visible)] bg-[var(--bg-card)] shadow-lg z-[200]">
@@ -444,7 +446,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                 void runNativeEdit('cut')
               }}
             >
-              剪切 <span className="text-[var(--text-hint)]">Ctrl+X</span>
+              {t('剪切', 'Cut')} <span className="text-[var(--text-hint)]">Ctrl+X</span>
             </button>
             <button
               type="button"
@@ -454,7 +456,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                 void runNativeEdit('copy')
               }}
             >
-              复制 <span className="text-[var(--text-hint)]">Ctrl+C</span>
+              {t('复制', 'Copy')} <span className="text-[var(--text-hint)]">Ctrl+C</span>
             </button>
             <button
               type="button"
@@ -464,7 +466,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                 void runNativeEdit('paste')
               }}
             >
-              粘贴 <span className="text-[var(--text-hint)]">Ctrl+V</span>
+              {t('粘贴', 'Paste')} <span className="text-[var(--text-hint)]">Ctrl+V</span>
             </button>
             <div className="mx-2 my-1 border-t border-[var(--border-subtle)]" />
             <button
@@ -475,7 +477,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                 useEditorStore.getState().requestMenuAction('find')
               }}
             >
-              查找 <span className="text-[var(--text-hint)]">Ctrl+F</span>
+              {t('查找', 'Find')} <span className="text-[var(--text-hint)]">Ctrl+F</span>
             </button>
             <button
               type="button"
@@ -488,7 +490,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                 }
               }}
             >
-              全选 <span className="text-[var(--text-hint)]">Ctrl+A</span>
+              {t('全选', 'Select All')} <span className="text-[var(--text-hint)]">Ctrl+A</span>
             </button>
           </div>
         )}
@@ -496,14 +498,14 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
 
       <div className="relative">
         <button type="button" className={btnClass} onClick={() => setOpen(open === 'paragraph' ? null : 'paragraph')}>
-          段落
+          {t('段落', 'Paragraph')}
         </button>
         {open === 'paragraph' && (
           <div className="absolute left-0 top-full mt-0.5 py-1 min-w-[200px] rounded-[var(--radius-sm)] border border-[var(--border-visible)] bg-[var(--bg-card)] shadow-lg z-[200]">
             {MARKDOWN_COMMAND_GROUPS.map((group, groupIndex) => (
               <div key={group.label}>
                 {groupIndex > 0 && <div className="mx-2 my-1 border-t border-[var(--border-subtle)]" />}
-                <div className="px-3 py-1 text-xs text-[var(--text-hint)] select-none">{group.label}</div>
+                <div className="px-3 py-1 text-xs text-[var(--text-hint)] select-none">{t(group.label, group.labelEn)}</div>
                 {group.items.map((item) => (
                   <button
                     key={item.id}
@@ -516,7 +518,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                       useEditorStore.getState().requestMarkdownCommand(item.id)
                     }}
                   >
-                    {item.label}
+                    {t(item.label, item.labelEn)}
                   </button>
                 ))}
               </div>
@@ -527,7 +529,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
 
       <div className="relative">
         <button type="button" className={btnClass} onClick={() => setOpen(open === 'view' ? null : 'view')}>
-          查看
+          {t('查看', 'View')}
         </button>
         {open === 'view' && (
           <div className="absolute left-0 top-full mt-0.5 py-1 min-w-[200px] rounded-[var(--radius-sm)] border border-[var(--border-visible)] bg-[var(--bg-card)] shadow-lg z-[200]">
@@ -539,7 +541,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                 onOpenSkills?.()
               }}
             >
-              技能管理
+              {t('技能管理', 'Skills')}
             </button>
             <button
               type="button"
@@ -549,7 +551,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                 onOpenSettings?.()
               }}
             >
-              设置
+              {t('设置', 'Settings')}
             </button>
           </div>
         )}
@@ -557,7 +559,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
 
       <div className="relative">
         <button type="button" className={btnClass} onClick={() => setOpen(open === 'help' ? null : 'help')}>
-          帮助
+          {t('帮助', 'Help')}
         </button>
         {open === 'help' && (
           <div className="absolute left-0 top-full mt-0.5 py-1 min-w-[200px] rounded-[var(--radius-sm)] border border-[var(--border-visible)] bg-[var(--bg-card)] shadow-lg z-[200]">
@@ -569,7 +571,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                 onOpenHelp?.()
               }}
             >
-              使用说明
+              {t('使用说明', 'Documentation')}
             </button>
             <button
               type="button"
@@ -579,7 +581,7 @@ export function MenuBar({ onOpenSettings, onOpenSkills, onOpenHelp, onOpenAbout 
                 onOpenAbout?.()
               }}
             >
-              关于
+              {t('关于', 'About')}
             </button>
           </div>
         )}

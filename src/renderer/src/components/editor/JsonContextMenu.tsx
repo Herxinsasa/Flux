@@ -1,5 +1,7 @@
 import { useEffect, useRef, useLayoutEffect, useState } from 'react'
 
+import { useT } from '../../utils/i18n'
+
 interface JsonContextMenuProps {
   x: number
   y: number
@@ -34,6 +36,7 @@ export function JsonContextMenu({
   hasSelection,
   onQuote,
 }: JsonContextMenuProps) {
+  const { t } = useT()
   const menuRef = useRef<HTMLDivElement>(null)
   const [adjustedPos, setAdjustedPos] = useState<{ x: number; y: number } | null>(null)
 
@@ -143,7 +146,7 @@ export function JsonContextMenu({
             <button
               className="context-menu-toast-dismiss"
               onClick={onClearError}
-              aria-label="关闭"
+              aria-label={t('关闭', 'Close')}
             >
               ×
             </button>
@@ -155,7 +158,7 @@ export function JsonContextMenu({
           onClick={handleFormat}
           role="menuitem"
         >
-          格式化 JSON
+          {t('格式化 JSON', 'Format JSON')}
         </div>
 
         <div className="context-menu-separator" />
@@ -165,7 +168,7 @@ export function JsonContextMenu({
           onClick={handleCompact}
           role="menuitem"
         >
-          压缩 JSON
+          {t('压缩 JSON', 'Compact JSON')}
         </div>
 
         {(onFoldAll || onUnfoldAll) && (
@@ -180,7 +183,7 @@ export function JsonContextMenu({
                 }}
                 role="menuitem"
               >
-                全部折叠
+                {t('全部折叠', 'Fold All')}
               </div>
             )}
             {onUnfoldAll && (
@@ -192,7 +195,7 @@ export function JsonContextMenu({
                 }}
                 role="menuitem"
               >
-                全部展开
+                {t('全部展开', 'Unfold All')}
               </div>
             )}
           </>
@@ -206,7 +209,7 @@ export function JsonContextMenu({
               onClick={handleQuote}
               role="menuitem"
             >
-              引用到对话
+              {t('引用到对话', 'Quote to Chat')}
             </div>
           </>
         )}
